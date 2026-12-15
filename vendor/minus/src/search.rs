@@ -44,6 +44,8 @@ pub(crate) use highlight::{highlight_line_navigation_target, highlight_search_ma
 
 static INVERT: LazyLock<String> = LazyLock::new(|| Attribute::Reverse.to_string());
 static NORMAL: LazyLock<String> = LazyLock::new(|| Attribute::NoReverse.to_string());
+static BOLD: LazyLock<String> = LazyLock::new(|| Attribute::Bold.to_string());
+static RESET_STYLE: LazyLock<String> = LazyLock::new(|| Attribute::Reset.to_string());
 static ANSI_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new("[\\u001b\\u009b]\\[[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]")
         .unwrap()

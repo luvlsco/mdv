@@ -1,6 +1,7 @@
 use super::{
-    Clear, ClearType, Duration, Event, FetchInputResult, INVERT, InputStatus, KeyCode, KeyEvent,
-    KeyEventKind, KeyModifiers, MinusError, NORMAL, PagerState, SearchOpts, Write,
+    BOLD, Clear, ClearType, Duration, Event, FetchInputResult, INVERT, InputStatus, KeyCode,
+    KeyEvent, KeyEventKind, KeyModifiers, MinusError, NORMAL, PagerState, RESET_STYLE,
+    SearchOpts, Write,
     byte_index_at_character_position, compile_query, cursor, event, query_end_position,
     run_incremental_search, term, word_start_positions,
 };
@@ -32,7 +33,8 @@ where
         so.preview_upper_mark = run_incremental_search(out, so, incremental_search_condition)?;
 
         term::move_cursor(out, 0, so.rows, false)?;
-        write!(out, "\r{}{}", Clear(ClearType::CurrentLine), so.prompt)?;
+        write!(out, "\r{}", Clear(ClearType::CurrentLine))?;
+        write_search_prompt(out, so)?;
         write_search_query(out, so)?;
         for (index, line) in so.prompt_panel.iter().enumerate() {
             let row = so
@@ -194,6 +196,15 @@ where
     Ok(())
 }
 
+fn write_search_prompt(out: &mut impl Write, so: &SearchOpts) -> Result<(), MinusError> {
+    if so.output_styling {
+        write!(out, "{}{}{}", *BOLD, so.prompt, *RESET_STYLE)?;
+    } else {
+        write!(out, "{}", so.prompt)?;
+    }
+    Ok(())
+}
+
 pub(super) fn write_search_query(
     out: &mut impl std::io::Write,
     search_opts: &SearchOpts<'_>,
@@ -211,12 +222,8 @@ pub(super) fn write_search_input(
     search_opts: &SearchOpts<'_>,
 ) -> Result<(), MinusError> {
     term::move_cursor(out, 0, search_opts.rows, false)?;
-    write!(
-        out,
-        "{}{}",
-        Clear(ClearType::CurrentLine),
-        search_opts.prompt
-    )?;
+    write!(out, "{}", Clear(ClearType::CurrentLine))?;
+    write_search_prompt(out, search_opts)?;
     write_search_query(out, search_opts)?;
     write!(out, "{}", cursor::Show)?;
     term::move_cursor(
