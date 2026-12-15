@@ -185,6 +185,56 @@ fn empty_search_notification_is_dismissed_by_next_search() {
 
 #[cfg(feature = "search")]
 #[test]
+fn previous_search_match_wraps_to_last() {
+    let mut ps = PagerState::new().unwrap();
+    ps.screen.orig_text = "a\nb\na\nb\na".to_string();
+    ps.search_state.search_term = Some(regex::Regex::new("a").unwrap());
+    ps.reformat_display().unwrap();
+    assert_eq!(ps.search_state.search_matches.len(), 3);
+
+    ps.search_state.search_mark = 0;
+    let mut command_queue = CommandQueue::new_zero();
+    super::move_to_previous_search_match(&mut ps, &mut command_queue, 1).unwrap();
+
+    assert_eq!(ps.search_state.search_mark, 2);
+}
+
+#[cfg(feature = "search")]
+#[test]
+fn reverse_search_position_lands_on_previous_match() {
+    let mut ps = PagerState::new().unwrap();
+    let pager = Pager::new();
+    ps.screen.orig_text = "a\nb\na\nb\na".to_string();
+    ps.search_state.search_term = Some(regex::Regex::new("a").unwrap());
+    ps.search_state.search_mode = crate::search::SearchMode::Reverse;
+    ps.reformat_display().unwrap();
+    ps.upper_mark = 3;
+
+    super::set_search_position(&mut ps, &pager).unwrap();
+
+    assert_eq!(ps.search_state.search_mark, 1);
+    assert_eq!(ps.upper_mark, 2);
+}
+
+#[cfg(feature = "search")]
+#[test]
+fn reverse_search_position_wraps_to_last_match() {
+    let mut ps = PagerState::new().unwrap();
+    let pager = Pager::new();
+    ps.screen.orig_text = "b\na\nb\na".to_string();
+    ps.search_state.search_term = Some(regex::Regex::new("a").unwrap());
+    ps.search_state.search_mode = crate::search::SearchMode::Reverse;
+    ps.reformat_display().unwrap();
+    ps.upper_mark = 0;
+
+    super::set_search_position(&mut ps, &pager).unwrap();
+
+    assert_eq!(ps.search_state.search_mark, 1);
+    assert_eq!(ps.upper_mark, 3);
+}
+
+#[cfg(feature = "search")]
+#[test]
 fn missing_source_line_uses_the_standard_timed_notification() {
     let mut ps = PagerState::new().unwrap();
     let pager = Pager::new();

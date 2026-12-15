@@ -10,7 +10,10 @@ use std::sync::{Arc, atomic::AtomicBool};
 #[cfg(feature = "search")]
 use super::search_actions::set_search_position;
 #[cfg(feature = "search")]
-use super::{NOT_FOUND_MESSAGE_DURATION, apply_line_navigation_result, apply_search_result};
+use super::{
+    NOT_FOUND_MESSAGE_DURATION, apply_line_navigation_result, apply_search_result,
+    move_to_previous_search_match,
+};
 #[cfg(feature = "search")]
 use crate::LineNavigation;
 
