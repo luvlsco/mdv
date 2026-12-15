@@ -163,6 +163,14 @@ impl<'a> From<&'a PagerState> for IncrementalSearchOpts<'a> {
     }
 }
 
+pub(crate) fn compile_query(query: &str) -> Option<Regex> {
+    let insensitive = !query.chars().any(|c| c.is_uppercase());
+    regex::RegexBuilder::new(query)
+        .case_insensitive(insensitive)
+        .build()
+        .ok()
+}
+
 impl IncrementalSearchOpts<'_> {
     const fn line_number_digits(&self) -> usize {
         utils::digits(self.screen.line_count())
