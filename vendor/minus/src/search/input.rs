@@ -34,6 +34,13 @@ where
         term::move_cursor(out, 0, so.rows, false)?;
         write!(out, "\r{}{}", Clear(ClearType::CurrentLine), so.prompt)?;
         write_search_query(out, so)?;
+        for (index, line) in so.prompt_panel.iter().enumerate() {
+            let row = so
+                .rows
+                .saturating_add(u16::try_from(index + 1).unwrap_or(u16::MAX));
+            term::move_cursor(out, 0, row, false)?;
+            write!(out, "\r{}{}", Clear(ClearType::CurrentLine), line)?;
+        }
         Ok(())
     };
     match so.ev.as_ref().unwrap() {

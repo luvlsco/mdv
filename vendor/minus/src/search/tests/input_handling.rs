@@ -33,6 +33,7 @@ fn new_search_opts(sm: SearchMode) -> SearchOpts<'static> {
         query_selected: false,
         output_styling: true,
         search_mode: sm,
+        prompt_panel: Vec::new(),
     }
 }
 

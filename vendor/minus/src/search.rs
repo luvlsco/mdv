@@ -124,6 +124,7 @@ pub struct SearchOpts<'a> {
     preview_upper_mark: Option<usize>,
     query_selected: bool,
     output_styling: bool,
+    prompt_panel: Vec<String>,
 }
 
 /// Pager state captured for incremental-search previews.
@@ -213,6 +214,12 @@ impl<'a> From<&'a PagerState> for SearchOpts<'a> {
             query_selected,
             output_styling: ps.output_styling,
             search_mode: ps.search_state.search_mode,
+            prompt_panel: ps
+                .displayed_prompt_panel
+                .iter()
+                .take(ps.prompt_panel_rows())
+                .cloned()
+                .collect(),
         }
     }
 }
