@@ -248,6 +248,19 @@ impl PagerState {
             return Ok(true);
         }
 
+        // Overshooting the last source line clamps to it instead of
+        // reporting the line as missing.
+        if let Some(requested) = source_line
+            && let Some((last_line, target_row)) = self.last_source_line_row()
+            && requested > last_line
+        {
+            self.upper_mark = target_row;
+            if let Some(session) = self.line_navigation_session.as_mut() {
+                session.target = Some(last_line);
+            }
+            return Ok(true);
+        }
+
         if self
             .line_navigation_session
             .as_ref()
@@ -310,6 +323,17 @@ impl PagerState {
         line_map.get(line_index).copied().flatten()
     }
 
+    fn last_source_line_row(&self) -> Option<(usize, usize)> {
+        let line_map = self.source_line_map(true)?;
+        let (line_index, source_line) = line_map
+            .iter()
+            .enumerate()
+            .filter_map(|(index, line)| line.map(|source| (index, source)))
+            .max_by_key(|(_, source)| *source)?;
+        let row = *self.lines_to_row_map.get(line_index)?;
+        Some((source_line, row))
+    }
+
     pub(crate) fn row_for_source_line(
         &self,
         source_line: usize,
@@ -354,7 +378,11 @@ pub fn fetch_line_number(
         match key.code {
             KeyCode::Esc => break LineInputResult::Cancelled,
             KeyCode::Enter => {
-                let line = input.parse::<usize>().ok().filter(|line| *line > 0);
+                // Digit-only input can only fail to parse on overflow;
+                // saturate so the clamp in finish_line_navigation applies.
+                let line = (!input.is_empty())
+                    .then(|| input.parse::<usize>().unwrap_or(usize::MAX))
+                    .filter(|line| *line > 0);
                 break LineInputResult::Confirmed(line);
             }
             KeyCode::Backspace => {

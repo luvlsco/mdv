@@ -235,7 +235,7 @@ fn reverse_search_position_wraps_to_last_match() {
 
 #[cfg(feature = "search")]
 #[test]
-fn missing_source_line_uses_the_standard_timed_notification() {
+fn oversized_source_line_clamps_to_last_line() {
     let mut ps = PagerState::new().unwrap();
     let pager = Pager::new();
     let mut command_queue = CommandQueue::new_zero();
@@ -257,12 +257,25 @@ fn missing_source_line_uses_the_standard_timed_notification() {
     )
     .unwrap();
 
-    assert!(!ps.line_navigation_is_active());
-    assert_eq!(ps.screen.orig_text, "first\nsecond");
+    assert!(ps.line_navigation_is_active());
+    assert_eq!(ps.line_navigation_position(), Some(2));
+    assert_eq!(ps.upper_mark, 1);
+    assert_eq!(ps.screen.orig_text, "1 first\n2 second");
     assert_eq!(
         command_queue.pop_front(),
         Some(Command::Io(IoCommand::RedrawDisplay))
     );
+    assert!(pager.rx.try_recv().is_err());
+
+    // An empty entry still reports the line as not found.
+    assert!(ps.begin_line_navigation().unwrap());
+    super::apply_line_navigation_result(
+        &mut ps,
+        &pager,
+        &mut command_queue,
+        crate::line_navigation::LineInputResult::Confirmed(None),
+    )
+    .unwrap();
     assert_eq!(
         pager.rx.try_recv().unwrap(),
         Command::SetTimedMessage {
@@ -270,4 +283,29 @@ fn missing_source_line_uses_the_standard_timed_notification() {
             id: 1,
         }
     );
+}
+
+#[cfg(feature = "search")]
+#[test]
+fn oversized_line_clamps_with_identity_map() {
+    let mut ps = PagerState::new().unwrap();
+    let pager = Pager::new();
+    let mut command_queue = CommandQueue::new_zero();
+    ps.screen.orig_text = "first\nsecond\nthird".to_string();
+    ps.reformat_display().unwrap();
+    ps.line_navigation = Some(LineNavigation::from_current(vec![Some(1), Some(2), Some(3)]));
+    assert!(ps.begin_line_navigation().unwrap());
+
+    super::apply_line_navigation_result(
+        &mut ps,
+        &pager,
+        &mut command_queue,
+        crate::line_navigation::LineInputResult::Confirmed(Some(99999)),
+    )
+    .unwrap();
+
+    assert!(ps.line_navigation_is_active());
+    assert_eq!(ps.line_navigation_position(), Some(3));
+    assert_eq!(ps.upper_mark, 2);
+    assert!(pager.rx.try_recv().is_err());
 }
