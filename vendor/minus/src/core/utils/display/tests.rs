@@ -134,7 +134,7 @@ fn short_with_line_numbers() {
     assert!(write_from_pagerstate(&mut out, &mut pager).is_ok());
 
     assert_eq!(
-        "\r     1. A line\n\r     2. Another line\n",
+        "\r1. A line\n\r2. Another line\n",
         String::from_utf8(out).expect("Should have written valid UTF-8")
     );
     assert_eq!(pager.upper_mark, 0);
@@ -146,7 +146,7 @@ fn short_with_line_numbers() {
     assert!(write_from_pagerstate(&mut out, &mut pager).is_ok());
 
     assert_eq!(
-        "\r     1. A line\n\r     2. Another line\n",
+        "\r1. A line\n\r2. Another line\n",
         String::from_utf8(out).expect("Should have written valid UTF-8")
     );
     assert_eq!(pager.upper_mark, 0);
@@ -166,7 +166,7 @@ fn long_with_line_numbers() {
     assert!(write_from_pagerstate(&mut out, &mut pager).is_ok());
 
     assert_eq!(
-        "\r     1. A line\n\r     2. Another line\n\r     3. Third line\n",
+        "\r1. A line\n\r2. Another line\n\r3. Third line\n",
         String::from_utf8(out).expect("Should have written valid UTF-8")
     );
     assert_eq!(pager.upper_mark, 0);
@@ -177,7 +177,7 @@ fn long_with_line_numbers() {
     assert!(write_from_pagerstate(&mut out, &mut pager).is_ok());
 
     assert_eq!(
-        "\r     2. Another line\n\r     3. Third line\n\r     4. Fourth line\n",
+        "\r2. Another line\n\r3. Third line\n\r4. Fourth line\n",
         String::from_utf8(out).expect("Should have written valid UTF-8")
     );
     assert_eq!(pager.upper_mark, 1);
@@ -188,7 +188,7 @@ fn long_with_line_numbers() {
     assert!(write_from_pagerstate(&mut out, &mut pager).is_ok());
 
     assert_eq!(
-        "\r     3. Third line\n\r     4. Fourth line\n",
+        "\r3. Third line\n\r4. Fourth line\n",
         String::from_utf8(out).expect("Should have written valid UTF-8")
     );
     assert_eq!(pager.upper_mark, 2);
@@ -215,8 +215,8 @@ fn big_line_numbers_are_padded() {
     assert!(write_from_pagerstate(&mut out, &mut pager).is_ok());
 
     assert_eq!(
-        "\r      96. L95\n\r      97. L96\n\r      98. L97\n\r      99. L98\n\r     100. \
-         L99\n\r     101. L100\n\r     102. L101\n\r     103. L102\n\r     104. L103\n\r     105. L104\n",
+        "\r 96. L95\n\r 97. L96\n\r 98. L97\n\r 99. L98\n\r100. \
+         L99\n\r101. L100\n\r102. L101\n\r103. L102\n\r104. L103\n\r105. L104\n",
         String::from_utf8(out).expect("Should have written valid UTF-8")
     );
     assert_eq!(pager.upper_mark, 95);
@@ -333,7 +333,7 @@ fn draw_short_with_line_numbers() {
     assert!(
         String::from_utf8(out)
             .expect("Should have written valid UTF-8")
-            .contains("\r     1. A line\n\r     2. Another line")
+            .contains("\r1. A line\n\r2. Another line")
     );
     assert_eq!(pager.upper_mark, 0);
 
@@ -345,7 +345,7 @@ fn draw_short_with_line_numbers() {
     assert!(
         String::from_utf8(out)
             .expect("Should have written valid UTF-8")
-            .contains("\r     1. A line\n\r     2. Another line")
+            .contains("\r1. A line\n\r2. Another line")
     );
     assert_eq!(pager.upper_mark, 0);
 }
@@ -366,7 +366,7 @@ fn draw_long_with_line_numbers() {
     assert!(
         String::from_utf8(out)
             .expect("Should have written valid UTF-8")
-            .contains("\r     1. A line\n\r     2. Another line")
+            .contains("\r1. A line\n\r2. Another line")
     );
     assert_eq!(pager.upper_mark, 0);
 
@@ -378,7 +378,7 @@ fn draw_long_with_line_numbers() {
     assert!(
         String::from_utf8(out)
             .expect("Should have written valid UTF-8")
-            .contains("\r     2. Another line\n\r     3. Third line")
+            .contains("\r2. Another line\n\r3. Third line")
     );
     assert_eq!(pager.upper_mark, 1);
 
@@ -390,7 +390,7 @@ fn draw_long_with_line_numbers() {
     assert!(
         String::from_utf8(out)
             .expect("Should have written valid UTF-8")
-            .contains("\r     4. Fourth line\n")
+            .contains("\r4. Fourth line\n")
     );
     assert_eq!(pager.upper_mark, 3);
 }
@@ -417,7 +417,7 @@ fn draw_big_line_numbers_are_padded() {
     assert!(String::from_utf8(out)
         .expect("Should have written valid UTF-8")
         .contains(
-            "\r      96. L95\n\r      97. L96\n\r      98. L97\n\r      99. L98\n\r     100. L99\n\r     101. L100\n\r     102. L101\n\r     103. L102\n\r     104. L103",
+            "\r 96. L95\n\r 97. L96\n\r 98. L97\n\r 99. L98\n\r100. L99\n\r101. L100\n\r102. L101\n\r103. L102\n\r104. L103",
         )
     );
     assert_eq!(pager.upper_mark, 95);
@@ -441,7 +441,7 @@ fn draw_wrapping_line_numbers() {
     assert!(draw_full(&mut out, &mut pager).is_ok());
 
     let written = String::from_utf8(out).expect("Should have written valid UTF-8");
-    let expected = "     2. Line 1: This is the\n\r        line who is 1\n\r     3. Line 2: This is the\n\r        line who is 2";
+    let expected = "2. Line 1: This is the line\n\r   who is 1\n\r3. Line 2: This is the line\n\r   who is 2";
     assert!(written.contains(expected));
 }
 

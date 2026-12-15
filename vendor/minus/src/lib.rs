@@ -93,7 +93,7 @@ pub enum LineNumbers {
 }
 
 impl LineNumbers {
-    const EXTRA_PADDING: usize = 5;
+    const EXTRA_PADDING: usize = 0;
 
     #[cfg(test)]
     const fn is_invertible(self) -> bool {
