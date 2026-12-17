@@ -201,6 +201,9 @@ fn mapped_replacement_clears_line_input_parser() {
     pager.rows = 3;
     pager.cols = 80;
     pager.line_input_parser = Some(std::sync::Arc::new(|_| None));
+    pager.display_numbers = Some(std::sync::Arc::from(
+        vec![Some(1), Some(2)].into_boxed_slice(),
+    ));
     pager
         .replace_mapped_text(
             "first\nsecond".into(),
@@ -208,6 +211,7 @@ fn mapped_replacement_clears_line_input_parser() {
         )
         .unwrap();
     assert!(pager.line_input_parser.is_none());
+    assert!(pager.display_numbers.is_none());
 }
 
 #[test]

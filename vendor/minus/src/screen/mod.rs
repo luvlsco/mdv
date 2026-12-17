@@ -140,6 +140,7 @@ impl Screen {
                 line_wrapping: self.line_wrapping,
                 #[cfg(feature = "search")]
                 search_term,
+                display_numbers: None,
             };
             format_text_block(append_opts)
         };
@@ -259,6 +260,10 @@ where
     pub prev_unterminated: usize,
     #[cfg(feature = "search")]
     pub search_term: Option<&'a regex::Regex>,
+    /// Optional per-logical-line gutter numbers (one-based); `None`
+    /// entries render no number and missing entries fall back to the
+    /// sequential line number.
+    pub display_numbers: Option<&'a [Option<usize>]>,
 
     pub line_wrapping: bool,
 }
@@ -313,7 +318,24 @@ where
         clean_append: opts.attachment.is_none(),
     };
 
-    let line_number_digits = minus_core::utils::digits(opts.lines_count + to_format_size);
+    let line_number_digits = match opts.display_numbers {
+        Some(map) if map.len() == opts.lines_count + to_format_size => map
+            .iter()
+            .flatten()
+            .max()
+            .copied()
+            .map_or(1, minus_core::utils::digits),
+        _ => minus_core::utils::digits(opts.lines_count + to_format_size),
+    };
+    // Gutter number (zero-based) for a logical line: the display map's
+    // one-based entry when present, no number for `None` entries, and
+    // the sequential number past the map's end or without a map.
+    let display_number = |global_idx: usize| -> Option<usize> {
+        opts.display_numbers.map_or(Some(global_idx), |map| {
+            map.get(global_idx)
+                .map_or(Some(global_idx), |entry| entry.map(|n| n.saturating_sub(1)))
+        })
+    };
 
     if lines.is_empty() {
         return fr;
@@ -329,7 +351,7 @@ where
         let rows = format_line(
             line,
             line_number_digits,
-            opts.lines_count + idx,
+            display_number(opts.lines_count + idx),
             opts.line_numbers,
             opts.cols,
             opts.line_wrapping,
@@ -357,7 +379,7 @@ where
     let last_line = format_line(
         last_line_text,
         line_number_digits,
-        opts.lines_count + last_idx,
+        display_number(opts.lines_count + last_idx),
         opts.line_numbers,
         opts.cols,
         opts.line_wrapping,
@@ -400,7 +422,7 @@ where
 pub(crate) fn format_line(
     line: Line<'_>,
     len_line_number: usize,
-    line_number: usize,
+    line_number: Option<usize>,
     show_line_numbers: LineNumbers,
     cols: usize,
     line_wrapping: bool,
@@ -441,7 +463,7 @@ pub(crate) fn format_line(
         row,
         show_line_numbers: line_numbers,
         line_number: if line_numbers && i == 0 {
-            Some(line_number)
+            line_number
         } else {
             None
         },
@@ -547,6 +569,7 @@ pub(crate) fn format_lines_into(
     cols: usize,
     line_wrapping: bool,
     #[cfg(feature = "search")] search_term: Option<&regex::Regex>,
+    display_numbers: Option<&[Option<usize>]>,
 ) -> FormatResult {
     let mut reusable_rows = ReusableRows::new(buffer);
     let format_opts = FormatOpts {
@@ -560,6 +583,7 @@ pub(crate) fn format_lines_into(
         cols,
         #[cfg(feature = "search")]
         search_term,
+        display_numbers,
         line_wrapping,
     };
     let fr = format_text_block(format_opts);

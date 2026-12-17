@@ -1,4 +1,6 @@
 use std::fmt::Debug;
+#[cfg(feature = "search")]
+use std::sync::Arc;
 
 use crate::{
     ExitStrategy, LineNumbers, PromptLine, PromptRenderer,
@@ -53,6 +55,8 @@ pub enum Command {
     SetMappedData(String, Option<LineNavigation>),
     #[cfg(feature = "search")]
     SetLineInputParser(Option<LineInputParser>),
+    #[cfg(feature = "search")]
+    SetDisplayNumbers(Option<Arc<[Option<usize>]>>),
 
     LineWrapping(bool),
     SetLineNumbers(LineNumbers),
@@ -102,6 +106,10 @@ impl PartialEq for Command {
             (Self::SetLineInputParser(left), Self::SetLineInputParser(right)) => {
                 left.is_some() == right.is_some()
             }
+            #[cfg(feature = "search")]
+            (Self::SetDisplayNumbers(left), Self::SetDisplayNumbers(right)) => {
+                left.is_some() == right.is_some()
+            }
             (Self::LineWrapping(d1), Self::LineWrapping(d2)) => d1 == d2,
             (Self::SetLineNumbers(d1), Self::SetLineNumbers(d2)) => d1 == d2,
             (Self::SetOutputStyling(d1), Self::SetOutputStyling(d2)) => d1 == d2,
@@ -146,6 +154,10 @@ impl Debug for Command {
             #[cfg(feature = "search")]
             Self::SetLineInputParser(parser) => {
                 write!(f, "SetLineInputParser({})", parser.is_some())
+            }
+            #[cfg(feature = "search")]
+            Self::SetDisplayNumbers(numbers) => {
+                write!(f, "SetDisplayNumbers({})", numbers.is_some())
             }
             #[cfg(feature = "search")]
             Self::SetSearchPrompt(prompt) => write!(f, "SetSearchPrompt({prompt:?})"),

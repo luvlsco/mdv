@@ -23,6 +23,16 @@ impl PagerState {
 
     pub(crate) fn reformat_display(&mut self) -> Result<(), PromptError> {
         let columns = self.content_columns();
+        // Custom display numbers only apply to the current view; the
+        // alternate source view keeps its sequential numbering.
+        #[cfg(feature = "search")]
+        let display_numbers = self
+            .line_navigation
+            .as_ref()
+            .filter(|navigation| navigation.is_current_view())
+            .and(self.display_numbers.as_deref());
+        #[cfg(not(feature = "search"))]
+        let display_numbers = None;
         let format_result = screen::format_lines_into(
             &mut self.screen.formatted_lines,
             &self.screen.orig_text,
@@ -31,6 +41,7 @@ impl PagerState {
             self.screen.line_wrapping,
             #[cfg(feature = "search")]
             self.search_state.search_term.as_ref(),
+            display_numbers,
         );
 
         #[cfg(feature = "search")]
@@ -98,8 +109,16 @@ impl PagerState {
         )
     }
 
-    pub(crate) const fn line_number_padding(&self) -> usize {
+    pub(crate) fn line_number_padding(&self) -> usize {
         if self.line_numbers.is_on() {
+            #[cfg(feature = "search")]
+            if let Some(map) = &self.display_numbers
+                && map.len() == self.screen.line_count()
+            {
+                return minus_core::utils::digits(map.iter().flatten().max().copied().unwrap_or(1))
+                    + LineNumbers::EXTRA_PADDING
+                    + 2;
+            }
             minus_core::utils::digits(self.screen.line_count()) + LineNumbers::EXTRA_PADDING + 2
         } else {
             0

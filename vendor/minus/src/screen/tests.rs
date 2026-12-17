@@ -8,6 +8,7 @@ mod unterminated {
             attachment: None,
             #[cfg(feature = "search")]
             search_term: None,
+            display_numbers: None,
             lines_count: 0,
             formatted_lines_count: 0,
             cols: 80,
@@ -86,6 +87,25 @@ third line\n",
 
         let append_style = format_text_block(fs);
         assert_eq!(1, append_style.num_unterminated);
+    }
+
+    #[test]
+    fn test_display_numbers_restart_per_section() {
+        let mut rows = Vec::new();
+        crate::screen::format_lines_into(
+            &mut rows,
+            "a\nb\nc",
+            crate::LineNumbers::Enabled,
+            80,
+            true,
+            #[cfg(feature = "search")]
+            None,
+            Some(&[Some(1), None, Some(1)]),
+        );
+        assert_eq!(rows.len(), 3);
+        assert!(rows[0].contains("1. a"), "{}", rows[0]);
+        assert_eq!(rows[1].trim(), "b");
+        assert!(rows[2].contains("1. c"), "{}", rows[2]);
     }
 
     #[test]
@@ -208,10 +228,10 @@ mod wrapping {
         );
 
         for width in [10, 29, 30, 31, 80] {
-            let plain_rows = format_line(plain, 1, 0, LineNumbers::Disabled, width, true)
+            let plain_rows = format_line(plain, 1, Some(0), LineNumbers::Disabled, width, true)
                 .map(|row| row.raw_row().to_string())
                 .collect::<Vec<_>>();
-            let linked_rows = format_line(linked, 1, 0, LineNumbers::Disabled, width, true)
+            let linked_rows = format_line(linked, 1, Some(0), LineNumbers::Disabled, width, true)
                 .map(|row| strip_ansi(row.raw_row()).into_owned())
                 .collect::<Vec<_>>();
 
@@ -237,7 +257,7 @@ mod wrapping {
         ];
 
         for line in narrow_lines {
-            let rows = format_line(line, 1, 0, LineNumbers::Disabled, 30, true)
+            let rows = format_line(line, 1, Some(0), LineNumbers::Disabled, 30, true)
                 .map(|row| row.raw_row().to_string())
                 .collect::<Vec<_>>();
 

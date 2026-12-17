@@ -326,6 +326,10 @@ pub fn handle_event(
         Command::SetLineInputParser(parser) => {
             p.line_input_parser = parser;
         }
+        #[cfg(feature = "search")]
+        Command::SetDisplayNumbers(numbers) => {
+            p.display_numbers = numbers;
+        }
         Command::SetLineNumbers(ln) => {
             p.line_numbers = ln;
             p.reformat_display()?;

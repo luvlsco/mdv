@@ -107,6 +107,12 @@ impl LineNavigation {
         self.toc = entries;
         self
     }
+
+    /// Whether navigation uses the pager content itself (no alternate
+    /// source-numbered view).
+    pub(crate) const fn is_current_view(&self) -> bool {
+        matches!(self.source_view, SourceView::Current)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -138,6 +144,7 @@ impl PagerState {
         // A custom input parser is configured per mapped content; callers
         // attach a new one with `Pager::set_line_input_parser` afterwards.
         self.line_input_parser = None;
+        self.display_numbers = None;
         self.screen.orig_text = text;
         self.screen.line_count = self.screen.orig_text.lines().count();
         self.clear_selection();

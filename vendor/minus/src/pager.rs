@@ -101,6 +101,20 @@ impl Pager {
             .send(Command::SetLineInputParser(Some(Arc::new(parser))))?)
     }
 
+    /// Sets per-logical-line display numbers for the line-number gutter.
+    ///
+    /// Entry `i` is the one-based number shown for logical line `i`, or
+    /// `None` to show no number for that line. Without a map (or beyond
+    /// its end) lines keep their sequential numbers. Replacing the
+    /// mapped content with [`Pager::set_mapped_text`] clears the map, so
+    /// attach it after setting new content.
+    #[cfg(feature = "search")]
+    pub fn set_display_numbers(&self, numbers: Vec<Option<usize>>) -> Result<(), MinusError> {
+        Ok(self.tx.send(Command::SetDisplayNumbers(Some(Arc::from(
+            numbers.into_boxed_slice(),
+        ))))?)
+    }
+
     /// Enables or disables decorative ANSI styling in prompts and highlights.
     pub fn set_output_styling(&self, enabled: bool) -> Result<(), MinusError> {
         Ok(self.tx.send(Command::SetOutputStyling(enabled))?)

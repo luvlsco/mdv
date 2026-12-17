@@ -34,7 +34,7 @@ pub(super) fn preview_line<'a>(
     let formatted_rows = screen::format_line(
         line,
         iso.line_number_digits(),
-        line_idx,
+        Some(line_idx),
         iso.line_numbers,
         iso.cols,
         iso.screen.line_wrapping,
