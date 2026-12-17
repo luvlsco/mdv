@@ -329,6 +329,8 @@ pub fn handle_event(
         #[cfg(feature = "search")]
         Command::SetDisplayNumbers(numbers) => {
             p.display_numbers = numbers;
+            p.reformat_display()?;
+            command_queue.push_back(Command::Io(IoCommand::RedrawDisplay));
         }
         Command::SetLineNumbers(ln) => {
             p.line_numbers = ln;
