@@ -147,6 +147,13 @@ impl<'a> PromptContext<'a> {
     pub const fn line_navigation_position(&self) -> Option<usize> {
         self.state.line_navigation_position()
     }
+
+    /// Returns the one-based source line at the top visible row, when
+    /// line navigation is configured for the current content.
+    #[must_use]
+    pub fn visible_source_line(&self) -> Option<usize> {
+        self.state.source_line_at_row(self.state.upper_mark, false)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

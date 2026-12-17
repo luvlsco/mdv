@@ -83,6 +83,24 @@ impl Pager {
         Ok(self.tx.send(Command::SetLineNumbers(l))?)
     }
 
+    /// Attaches a custom parser for typed line-navigation input.
+    ///
+    /// The parser receives the raw input typed after the `:` prompt and
+    /// returns the one-based source line to jump to, or `None` to reject
+    /// the input. When a parser is attached, the prompt also accepts a
+    /// single `:` in addition to digits. Replacing the mapped content
+    /// with [`Pager::set_mapped_text`] clears the parser, so attach it
+    /// after setting new content.
+    #[cfg(feature = "search")]
+    pub fn set_line_input_parser<F>(&self, parser: F) -> Result<(), MinusError>
+    where
+        F: Fn(&str) -> Option<usize> + Send + Sync + 'static,
+    {
+        Ok(self
+            .tx
+            .send(Command::SetLineInputParser(Some(Arc::new(parser))))?)
+    }
+
     /// Enables or disables decorative ANSI styling in prompts and highlights.
     pub fn set_output_styling(&self, enabled: bool) -> Result<(), MinusError> {
         Ok(self.tx.send(Command::SetOutputStyling(enabled))?)

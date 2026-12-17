@@ -8,7 +8,7 @@ use crate::{
 };
 
 #[cfg(feature = "search")]
-use crate::{LineNavigation, search::SearchOpts};
+use crate::{LineInputParser, LineNavigation, search::SearchOpts};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum IoCommand {
@@ -51,6 +51,8 @@ pub enum Command {
     SetLineNavigation(Option<LineNavigation>),
     #[cfg(feature = "search")]
     SetMappedData(String, Option<LineNavigation>),
+    #[cfg(feature = "search")]
+    SetLineInputParser(Option<LineInputParser>),
 
     LineWrapping(bool),
     SetLineNumbers(LineNumbers),
@@ -96,6 +98,10 @@ impl PartialEq for Command {
             (Self::SetLineNavigation(left), Self::SetLineNavigation(right)) => left == right,
             #[cfg(feature = "search")]
             (Self::SetMappedData(a, am), Self::SetMappedData(b, bm)) => a == b && am == bm,
+            #[cfg(feature = "search")]
+            (Self::SetLineInputParser(left), Self::SetLineInputParser(right)) => {
+                left.is_some() == right.is_some()
+            }
             (Self::LineWrapping(d1), Self::LineWrapping(d2)) => d1 == d2,
             (Self::SetLineNumbers(d1), Self::SetLineNumbers(d2)) => d1 == d2,
             (Self::SetOutputStyling(d1), Self::SetOutputStyling(d2)) => d1 == d2,
@@ -137,6 +143,10 @@ impl Debug for Command {
                 write!(f, "SetPromptRenderer({})", renderer.is_some())
             }
             Self::SetPromptPanel(lines) => write!(f, "SetPromptPanel({})", lines.len()),
+            #[cfg(feature = "search")]
+            Self::SetLineInputParser(parser) => {
+                write!(f, "SetLineInputParser({})", parser.is_some())
+            }
             #[cfg(feature = "search")]
             Self::SetSearchPrompt(prompt) => write!(f, "SetSearchPrompt({prompt:?})"),
             #[cfg(feature = "search")]

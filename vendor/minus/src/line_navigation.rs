@@ -7,7 +7,16 @@ use crossterm::{
 };
 pub use deferred::SourceViewRenderer;
 use std::io::Write;
+use std::sync::Arc;
 use std::time::Duration;
+
+/// Custom parser for typed line-navigation input.
+///
+/// Receives the raw input typed after the `:` prompt and returns the
+/// one-based source line to jump to, or `None` to reject the input.
+/// Inputs containing `:` are resolved only through this parser; inputs
+/// without one fall back to plain number parsing when it returns `None`.
+pub type LineInputParser = Arc<dyn Fn(&str) -> Option<usize> + Send + Sync>;
 
 /// Source-line maps and optional alternate source-numbered pager content.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -126,6 +135,9 @@ impl PagerState {
         self.line_navigation_session = None;
         self.toc.reset_position();
         self.line_navigation = navigation;
+        // A custom input parser is configured per mapped content; callers
+        // attach a new one with `Pager::set_line_input_parser` afterwards.
+        self.line_input_parser = None;
         self.screen.orig_text = text;
         self.screen.line_count = self.screen.orig_text.lines().count();
         self.clear_selection();
@@ -317,7 +329,7 @@ impl PagerState {
         self.screen.line_count = self.screen.orig_text.lines().count();
     }
 
-    fn source_line_at_row(&self, row: usize, navigation_view: bool) -> Option<usize> {
+    pub(crate) fn source_line_at_row(&self, row: usize, navigation_view: bool) -> Option<usize> {
         let line_map = self.source_line_map(navigation_view)?;
         let line_index = self.lines_to_row_map.row_to_line(row)?;
         line_map.get(line_index).copied().flatten()
@@ -355,10 +367,44 @@ impl PagerState {
     }
 }
 
+/// Resolves typed line-navigation input to a one-based source line.
+///
+/// A custom parser (when attached) handles inputs containing `:`
+/// exclusively, so a malformed custom form is rejected instead of being
+/// clamped to the last line by the digit parser's overflow handling.
+/// Bare digit input falls back to plain parsing when the custom parser
+/// returns `None`; overflowing digit input saturates so the clamp in
+/// `finish_line_navigation` applies.
+fn resolve_line_input(input: &str, parser: Option<&LineInputParser>) -> Option<usize> {
+    if input.is_empty() {
+        return None;
+    }
+    if let Some(parser) = parser {
+        if input.contains(':') {
+            return parser(input).filter(|line| *line > 0);
+        }
+        if let Some(line) = parser(input).filter(|line| *line > 0) {
+            return Some(line);
+        }
+    }
+    input
+        .parse::<usize>()
+        .map_or(Some(usize::MAX), |line| (line > 0).then_some(line))
+}
+
+/// Whether `character` may be appended to the line-navigation input.
+///
+/// Digits are always accepted. With a custom parser attached, a single
+/// `:` is also accepted (for forms such as `12:34`); a second one is not.
+fn line_input_char_accepted(input: &str, has_parser: bool, character: char) -> bool {
+    character.is_ascii_digit() || (has_parser && character == ':' && !input.contains(':'))
+}
+
 pub fn fetch_line_number(
     out: &mut impl Write,
     pager: &PagerState,
 ) -> Result<LineInputResult, MinusError> {
+    let parser = pager.line_input_parser.clone();
     let mut input = String::new();
     draw_input(out, pager, &input)?;
 
@@ -378,18 +424,15 @@ pub fn fetch_line_number(
         match key.code {
             KeyCode::Esc => break LineInputResult::Cancelled,
             KeyCode::Enter => {
-                // Digit-only input can only fail to parse on overflow;
-                // saturate so the clamp in finish_line_navigation applies.
-                let line = (!input.is_empty())
-                    .then(|| input.parse::<usize>().unwrap_or(usize::MAX))
-                    .filter(|line| *line > 0);
-                break LineInputResult::Confirmed(line);
+                break LineInputResult::Confirmed(resolve_line_input(&input, parser.as_ref()));
             }
             KeyCode::Backspace => {
                 input.pop();
                 draw_input(out, pager, &input)?;
             }
-            KeyCode::Char(character) if character.is_ascii_digit() => {
+            KeyCode::Char(character)
+                if line_input_char_accepted(&input, parser.is_some(), character) =>
+            {
                 input.push(character);
                 draw_input(out, pager, &input)?;
             }

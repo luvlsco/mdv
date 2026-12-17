@@ -148,3 +148,91 @@ fn deferred_navigation_preserves_state_on_success_and_failure() {
         assert_eq!(count.load(Ordering::SeqCst), 1);
     }
 }
+
+#[test]
+fn line_input_parser_resolves_colon_forms_and_rejects_malformed() {
+    let parser: LineInputParser = std::sync::Arc::new(|input: &str| {
+        let (scene, line) = input.split_once(':')?;
+        Some(scene.parse::<usize>().ok()? * 1000 + line.parse::<usize>().ok()?)
+    });
+    assert_eq!(
+        resolve_line_input("12:34", Some(&parser)),
+        Some(12 * 1000 + 34)
+    );
+    assert_eq!(resolve_line_input("12:34:5", Some(&parser)), None);
+    assert_eq!(resolve_line_input("ab:1", Some(&parser)), None);
+    assert_eq!(resolve_line_input("0:0", Some(&parser)), None);
+    assert_eq!(resolve_line_input("42", Some(&parser)), Some(42));
+    assert_eq!(resolve_line_input("42", None), Some(42));
+    assert_eq!(resolve_line_input("0", None), None);
+    assert_eq!(resolve_line_input("", None), None);
+    assert_eq!(
+        resolve_line_input("99999999999999999999999999", None),
+        Some(usize::MAX)
+    );
+}
+
+#[test]
+fn line_input_accepts_only_one_colon_with_custom_parser() {
+    assert!(line_input_char_accepted("", true, ':'));
+    assert!(line_input_char_accepted("12", true, ':'));
+    assert!(!line_input_char_accepted("12:3", true, ':'));
+    assert!(!line_input_char_accepted("", false, ':'));
+    assert!(line_input_char_accepted("12:3", true, '4'));
+    assert!(line_input_char_accepted("", false, '4'));
+    assert!(!line_input_char_accepted("", true, 'a'));
+}
+
+#[test]
+fn mapped_replacement_clears_line_input_parser() {
+    use crate::minus_core::commands::Command;
+
+    let parser: LineInputParser = std::sync::Arc::new(|_| None);
+    assert_eq!(
+        Command::SetLineInputParser(Some(parser.clone())),
+        Command::SetLineInputParser(Some(parser.clone()))
+    );
+    assert_ne!(
+        Command::SetLineInputParser(Some(parser)),
+        Command::SetLineInputParser(None)
+    );
+
+    let mut pager = PagerState::new().unwrap();
+    pager.rows = 3;
+    pager.cols = 80;
+    pager.line_input_parser = Some(std::sync::Arc::new(|_| None));
+    pager
+        .replace_mapped_text(
+            "first\nsecond".into(),
+            Some(LineNavigation::from_current(vec![Some(1), Some(2)])),
+        )
+        .unwrap();
+    assert!(pager.line_input_parser.is_none());
+}
+
+#[test]
+fn visible_source_line_reports_top_visible_line() {
+    let mut pager = PagerState::new().unwrap();
+    pager.rows = 3;
+    pager.cols = 80;
+    pager
+        .replace_mapped_text(
+            "first\nsecond\nthird".into(),
+            Some(LineNavigation::from_current(vec![
+                Some(1),
+                Some(2),
+                Some(3),
+            ])),
+        )
+        .unwrap();
+    pager.upper_mark = 1;
+    assert_eq!(
+        crate::prompt::PromptContext::new(&pager).visible_source_line(),
+        Some(2)
+    );
+    pager.upper_mark = 2;
+    assert_eq!(
+        crate::prompt::PromptContext::new(&pager).visible_source_line(),
+        Some(3)
+    );
+}

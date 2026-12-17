@@ -120,6 +120,8 @@ pub struct PagerState {
     pub(crate) line_navigation: Option<LineNavigation>,
     #[cfg(feature = "search")]
     pub(crate) line_navigation_session: Option<crate::line_navigation::LineNavigationSession>,
+    #[cfg(feature = "search")]
+    pub(crate) line_input_parser: Option<crate::line_navigation::LineInputParser>,
     pub screen: Screen,
     pub selection: Option<Selection>,
     pub(crate) prompt: String,
@@ -200,6 +202,8 @@ impl PagerState {
             line_navigation: None,
             #[cfg(feature = "search")]
             line_navigation_session: None,
+            #[cfg(feature = "search")]
+            line_input_parser: None,
             cols,
             rows,
             prefix_num: String::new(),
