@@ -322,6 +322,10 @@ pub fn handle_event(
         Command::SetSearchPrompt(prompt) => p.search_prompt = prompt,
         #[cfg(feature = "search")]
         Command::SetLineNavigation(navigation) => p.configure_line_navigation(navigation)?,
+        #[cfg(feature = "search")]
+        Command::SetLineInputParser(parser) => {
+            p.line_input_parser = parser;
+        }
         Command::SetLineNumbers(ln) => {
             p.line_numbers = ln;
             p.reformat_display()?;
@@ -350,7 +354,7 @@ pub fn handle_event(
                     Hook::PostPagerExit,
                     1,
                     Box::new(|_| {
-                        std::process::exit(1);
+                        std::process::exit(0);
                     }),
                 );
             } else {
