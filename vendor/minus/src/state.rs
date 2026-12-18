@@ -57,14 +57,7 @@ pub struct SearchState {
 impl Default for SearchState {
     fn default() -> Self {
         let incremental_search_condition = Box::new(|so: &SearchOpts| {
-            so.string.len() > 1
-                && so
-                    .incremental_search_options
-                    .as_ref()
-                    .unwrap()
-                    .screen
-                    .line_count()
-                    <= 5000
+            so.string.len() > 1 && so.incremental_search_options.is_some()
         });
         Self {
             search_mode: SearchMode::Unknown,

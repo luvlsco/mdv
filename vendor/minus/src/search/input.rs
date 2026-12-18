@@ -2,7 +2,7 @@ use super::{
     Clear, ClearType, Duration, Event, FetchInputResult, INVERT, InputStatus, KeyCode, KeyEvent,
     KeyEventKind, KeyModifiers, MinusError, NORMAL, PagerState, RESET_STYLE, SearchOpts, Write,
     byte_index_at_character_position, compile_query, cursor, event, query_end_position,
-    run_incremental_search, term, word_start_positions,
+    run_incremental_search, term, update_candidates, word_start_positions,
 };
 
 #[allow(clippy::too_many_lines)]
@@ -29,6 +29,9 @@ where
             compile_query(&so.string)
         };
 
+        if incremental_search_condition(so) {
+            update_candidates(so);
+        }
         so.preview_upper_mark = run_incremental_search(out, so, incremental_search_condition)?;
 
         term::move_cursor(out, 0, so.rows, false)?;

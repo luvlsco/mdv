@@ -36,6 +36,7 @@ use highlighting::highlight_line_matches;
 use incremental::incremental_preview;
 use incremental::run_incremental_search;
 pub(crate) use incremental::search_ranges;
+use incremental::update_candidates;
 pub(crate) use input::fetch_input;
 #[cfg(test)]
 use input::{handle_key_press, write_search_input, write_search_query};
@@ -100,6 +101,7 @@ pub(crate) struct SearchMatch {
 
 /// State supplied to the incremental-search activation predicate.
 #[allow(clippy::module_name_repetitions)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct SearchOpts<'a> {
     /// Event currently being processed, if any.
     pub ev: Option<Event>,
@@ -126,6 +128,12 @@ pub struct SearchOpts<'a> {
     query_selected: bool,
     output_styling: bool,
     prompt_panel: Vec<String>,
+    candidate_query: String,
+    candidate_offsets: Vec<u32>,
+    candidate_snapshots: std::collections::BTreeMap<usize, Vec<u32>>,
+    candidates_legacy: bool,
+    candidates_text_escapes: bool,
+    line_offsets: Option<Vec<u32>>,
 }
 
 /// Pager state captured for incremental-search previews.
@@ -177,11 +185,17 @@ pub(crate) fn compile_query(query: &str) -> Option<Regex> {
 }
 
 impl IncrementalSearchOpts<'_> {
-    const fn line_number_digits(&self) -> usize {
-        utils::digits(self.screen.line_count())
+    fn line_number_digits(&self) -> usize {
+        if let Some(map) = self.display_numbers
+            && map.len() == self.screen.line_count()
+        {
+            map.iter().flatten().max().copied().map_or(1, utils::digits)
+        } else {
+            utils::digits(self.screen.line_count())
+        }
     }
 
-    const fn content_start_chars(&self) -> usize {
+    fn content_start_chars(&self) -> usize {
         if self.line_numbers.is_on() {
             self.line_number_digits() + LineNumbers::EXTRA_PADDING + 2
         } else {
@@ -233,6 +247,12 @@ impl<'a> From<&'a PagerState> for SearchOpts<'a> {
                 .take(ps.prompt_panel_rows())
                 .cloned()
                 .collect(),
+            candidate_query: String::new(),
+            candidate_offsets: Vec::new(),
+            candidate_snapshots: std::collections::BTreeMap::new(),
+            candidates_legacy: false,
+            candidates_text_escapes: false,
+            line_offsets: None,
         }
     }
 }

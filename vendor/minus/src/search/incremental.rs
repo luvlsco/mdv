@@ -15,6 +15,194 @@ pub fn search_ranges(line: &str, query: &Regex) -> Vec<SearchRange> {
         .collect()
 }
 
+/// Snapshot cap for candidate sets kept for backspace: above this
+/// many offsets a backspace simply rescans instead of keeping a copy.
+const SNAPSHOT_LIMIT: usize = 1_000_000;
+
+/// Whether `query` contains no regex metacharacters, so it can be
+/// treated as a literal (and narrowed incrementally while typing).
+fn is_literal_query(query: &str) -> bool {
+    !query.chars().any(|c| {
+        matches!(
+            c,
+            '\\' | '.' | '[' | ']' | '{' | '}' | '(' | ')' | '*' | '+' | '?' | '^' | '$' | '|'
+        )
+    })
+}
+
+/// Byte offset of the start of every logical line in `text`, plus
+/// whether it contains any escape byte (ESC or the C1 CSI byte,
+/// conservatively) — such texts keep the legacy preview scan.
+fn compute_line_offsets(text: &str) -> (Vec<u32>, bool) {
+    let bytes = text.as_bytes();
+    let mut offsets = vec![0u32];
+    let mut has_escapes = false;
+    for (index, byte) in bytes.iter().enumerate() {
+        match byte {
+            b'\n' if index + 1 < bytes.len() => {
+                offsets.push(u32::try_from(index + 1).unwrap_or(u32::MAX));
+            }
+            0x1b | 0x9b => has_escapes = true,
+            _ => {}
+        }
+    }
+    (offsets, has_escapes)
+}
+
+/// Line index containing byte `offset`, from `compute_line_offsets`.
+fn offset_line(line_offsets: &[u32], offset: u32) -> usize {
+    line_offsets
+        .partition_point(|&start| start <= offset)
+        .saturating_sub(1)
+}
+
+/// One contiguous scan collecting match start offsets. `None` means
+/// the pattern can match empty, which the candidate jump cannot
+/// represent; callers fall back to the legacy per-line scan.
+fn scan_candidate_offsets(text: &str, query: &str) -> Option<Vec<u32>> {
+    let literal = is_literal_query(query);
+    let insensitive = !query.chars().any(char::is_uppercase);
+    let pattern = if literal {
+        regex::escape(query)
+    } else {
+        query.to_owned()
+    };
+    let mut builder = regex::bytes::RegexBuilder::new(&pattern);
+    builder.case_insensitive(insensitive);
+    let regex = builder.build().ok()?;
+    let mut offsets = Vec::new();
+    for matched in regex.find_iter(text.as_bytes()) {
+        if matched.start() == matched.end() {
+            return None;
+        }
+        offsets.push(u32::try_from(matched.start()).unwrap_or(u32::MAX));
+    }
+    Some(offsets)
+}
+
+/// Brings `so`'s candidate set in sync with `so.string` after a query
+/// edit. Appending a literal ASCII character filters the previous
+/// set in place; backspace pops a snapshot when one was kept; every
+/// other edit rescans once. Texts containing escape characters use
+/// the legacy per-line scan (matches can span escapes there).
+#[allow(clippy::too_many_lines)]
+pub(super) fn update_candidates(so: &mut SearchOpts) {
+    if so.compiled_regex.is_none() {
+        return;
+    }
+    let query = so.string.clone();
+    if query.is_empty() {
+        so.candidate_query.clear();
+        so.candidate_offsets.clear();
+        so.candidate_snapshots.clear();
+        so.candidates_legacy = false;
+        return;
+    }
+    if query == so.candidate_query {
+        return;
+    }
+    if so.line_offsets.is_none() {
+        let text = &so
+            .incremental_search_options
+            .as_ref()
+            .map_or("", |iso| iso.screen.orig_text.as_str());
+        let (offsets, has_escapes) = compute_line_offsets(text);
+        so.line_offsets = Some(offsets);
+        so.candidates_text_escapes = has_escapes;
+    }
+    if so.candidates_text_escapes {
+        so.candidates_legacy = true;
+        so.candidate_offsets.clear();
+        so.candidate_snapshots.clear();
+        so.candidate_query = query;
+        return;
+    }
+    let old_query = so.candidate_query.clone();
+    let old_char_len = old_query.chars().count();
+    // Append fast path: keep only offsets whose next byte folds to
+    // the appended ASCII character.
+    if !old_query.is_empty()
+        && !so.candidates_legacy
+        && query.is_ascii()
+        && is_literal_query(&query)
+        && query.starts_with(&old_query)
+        && query[old_query.len()..].chars().count() == 1
+    {
+        let snapshot =
+            (so.candidate_offsets.len() <= SNAPSHOT_LIMIT).then(|| so.candidate_offsets.clone());
+        let added = query.as_bytes()[old_query.len()];
+        let filtered: Vec<u32> = {
+            let text = so
+                .incremental_search_options
+                .as_ref()
+                .map_or("", |iso| iso.screen.orig_text.as_str());
+            so.candidate_offsets
+                .iter()
+                .copied()
+                .filter(|&offset| {
+                    let start = offset as usize;
+                    match text.as_bytes().get(start) {
+                        Some(b) if b.is_ascii() => text
+                            .as_bytes()
+                            .get(start + old_query.len())
+                            .is_some_and(|b| b.eq_ignore_ascii_case(&added)),
+                        // Matches starting on a multi-byte char can
+                        // fold to several ASCII bytes (e.g. Kelvin
+                        // sign for "k"): compare char by char.
+                        Some(_) => text[start..]
+                            .chars()
+                            .zip(query.chars())
+                            .all(|(a, b)| a.to_lowercase().eq(b.to_lowercase())),
+                        None => false,
+                    }
+                })
+                .collect()
+        };
+        if let Some(snapshot) = snapshot {
+            so.candidate_snapshots.insert(old_char_len, snapshot);
+        }
+        so.candidate_snapshots.retain(|len, _| *len <= old_char_len);
+        so.candidate_offsets = filtered;
+        so.candidate_query = query;
+        return;
+    }
+    // Backspace: restore the snapshot for the shortened query.
+    if !old_query.is_empty()
+        && old_query.starts_with(&query)
+        && old_query[query.len()..].chars().count() == 1
+        && let Some(snapshot) = so.candidate_snapshots.remove(&query.chars().count())
+    {
+        so.candidate_offsets = snapshot;
+        let kept_len = query.chars().count();
+        so.candidate_snapshots.retain(|len, _| *len <= kept_len);
+        so.candidate_query = query;
+        return;
+    }
+    // Any other edit: one contiguous rescan.
+    let scanned = {
+        let text = so
+            .incremental_search_options
+            .as_ref()
+            .map_or("", |iso| iso.screen.orig_text.as_str());
+        scan_candidate_offsets(text, &query)
+    };
+    so.candidate_snapshots.clear();
+    if let Some(offsets) = scanned {
+        so.candidate_offsets = offsets;
+        so.candidates_legacy = false;
+    } else {
+        so.candidate_offsets.clear();
+        so.candidates_legacy = true;
+    }
+    so.candidate_query = query;
+}
+
+/// Candidate byte offsets plus the line index, for preview jumps.
+pub(super) struct CandidateIndex<'a> {
+    pub offsets: &'a [u32],
+    pub line_offsets: &'a [u32],
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn preview_line<'a>(
     iso: &IncrementalSearchOpts<'a>,
@@ -107,21 +295,36 @@ pub(super) fn preview_line<'a>(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 pub(super) fn incremental_preview<'a>(
     iso: &IncrementalSearchOpts<'a>,
     query: &'a Regex,
+    index: Option<&CandidateIndex>,
 ) -> Option<IncrementalPreview<'a>> {
     if iso.writable_rows == 0 {
         return None;
     }
 
     let top_line_idx = iso.lines_to_row_map.row_to_line(iso.initial_upper_mark)?;
+    let text = iso.screen.orig_text.as_str();
+    let owned_line_offsets = if index.is_some() {
+        Vec::new()
+    } else {
+        compute_line_offsets(text).0
+    };
+    let line_offsets: &[u32] = index.map_or(&owned_line_offsets, |index| index.line_offsets);
+    let line_start = |line_idx: usize| -> usize {
+        line_offsets
+            .get(line_idx)
+            .map_or(text.len(), |&offset| offset as usize)
+    };
 
     let mut visible_lines: Vec<Cow<str>> = Vec::with_capacity(iso.writable_rows);
     let mut upper_mark = None;
     let mut next_line_idx = top_line_idx;
 
-    for (line_idx, line) in iso.screen.orig_text.lines().enumerate().skip(top_line_idx) {
+    for (local_idx, line) in text[line_start(top_line_idx)..].lines().enumerate() {
+        let line_idx = top_line_idx + local_idx;
         next_line_idx = line_idx + 1;
         preview_line(
             iso,
@@ -146,23 +349,35 @@ pub(super) fn incremental_preview<'a>(
 
     // Pass 2: no match on this page. Discard the preserved page and
     // jump to the first match below, aligned to the top as before.
+    // With candidates, start at that match's line directly instead
+    // of scanning every line up to it.
     visible_lines.clear();
     upper_mark = None;
     let mut viewport_upper_mark = None;
 
-    for (line_idx, line) in iso.screen.orig_text.lines().enumerate().skip(next_line_idx) {
-        preview_line(
-            iso,
-            query,
-            line_idx,
-            line,
-            &mut visible_lines,
-            &mut upper_mark,
-            false,
-            false,
-        );
-        if visible_lines.len() >= iso.writable_rows {
-            break;
+    let pass2_start = index.map_or(Some(next_line_idx), |index| {
+        index
+            .offsets
+            .iter()
+            .find(|&&offset| offset as usize >= line_start(next_line_idx))
+            .map(|&offset| offset_line(line_offsets, offset))
+    });
+    if let Some(pass2_start) = pass2_start {
+        for (local_idx, line) in text[line_start(pass2_start)..].lines().enumerate() {
+            let line_idx = pass2_start + local_idx;
+            preview_line(
+                iso,
+                query,
+                line_idx,
+                line,
+                &mut visible_lines,
+                &mut upper_mark,
+                false,
+                false,
+            );
+            if visible_lines.len() >= iso.writable_rows {
+                break;
+            }
         }
     }
 
@@ -190,19 +405,32 @@ pub(super) fn incremental_preview<'a>(
     }
 
     if upper_mark.is_none() {
-        for (line_idx, line) in iso.screen.orig_text.lines().enumerate().take(top_line_idx) {
-            preview_line(
-                iso,
-                query,
-                line_idx,
-                line,
-                &mut visible_lines,
-                &mut upper_mark,
-                true,
-                false,
-            );
-            if visible_lines.len() >= iso.writable_rows {
-                break;
+        // Wrap-around: with candidates, start at the last match above
+        // the preserved page; without, scan from the top as before.
+        let pass3_start = index.map_or(Some(0), |index| {
+            let top_byte = u32::try_from(line_start(top_line_idx)).unwrap_or(u32::MAX);
+            let before = index.offsets.partition_point(|&offset| offset < top_byte);
+            (before > 0).then(|| offset_line(line_offsets, index.offsets[before - 1]))
+        });
+        if let Some(pass3_start) = pass3_start {
+            for (local_idx, line) in text[line_start(pass3_start)..].lines().enumerate() {
+                let line_idx = pass3_start + local_idx;
+                if line_idx >= top_line_idx {
+                    break;
+                }
+                preview_line(
+                    iso,
+                    query,
+                    line_idx,
+                    line,
+                    &mut visible_lines,
+                    &mut upper_mark,
+                    true,
+                    false,
+                );
+                if visible_lines.len() >= iso.writable_rows {
+                    break;
+                }
             }
         }
     }
@@ -255,7 +483,19 @@ where
         }
     };
 
-    let Some(preview) = incremental_preview(iso, query) else {
+    let index = (!so.candidates_legacy)
+        .then(|| CandidateIndex {
+            offsets: &so.candidate_offsets,
+            line_offsets: so.line_offsets.as_deref().unwrap_or(&[]),
+        })
+        .filter(|index| !index.line_offsets.is_empty());
+    // No candidates anywhere: the preview would be discarded anyway.
+    if index.as_ref().is_some_and(|index| index.offsets.is_empty()) {
+        reset_screen(out, so)?;
+        return Ok(None);
+    }
+
+    let Some(preview) = incremental_preview(iso, query, index.as_ref()) else {
         reset_screen(out, so)?;
         return Ok(None);
     };

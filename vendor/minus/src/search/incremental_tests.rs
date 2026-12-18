@@ -35,7 +35,7 @@ fn unstyled_preview_and_selected_query_keep_search_behavior() {
     state.reformat_display().unwrap();
     let options = IncrementalSearchOpts::from(&state);
     let query = regex::Regex::new("match").unwrap();
-    let preview = incremental_preview(&options, &query).unwrap();
+    let preview = incremental_preview(&options, &query, None).unwrap();
     assert!(preview.rows.iter().any(|row| row.contains("match")));
     assert!(preview.rows.iter().all(|row| !row.contains('\x1b')));
     let search = super::SearchOpts::from(&state);
@@ -61,7 +61,7 @@ fn preview_highlights_matches_before_confirmation() {
     let options = IncrementalSearchOpts::from(&state);
     let query = regex::Regex::new("match").unwrap();
 
-    let preview = incremental_preview(&options, &query).unwrap();
+    let preview = incremental_preview(&options, &query, None).unwrap();
     let matching_rows = preview
         .rows
         .iter()
@@ -94,7 +94,7 @@ fn preview_highlights_matches_before_confirmation() {
         background: Some(crate::PromptColor::Red),
     };
     let options = IncrementalSearchOpts::from(&state);
-    let preview = incremental_preview(&options, &query).unwrap();
+    let preview = incremental_preview(&options, &query, None).unwrap();
     let custom = preview
         .rows
         .iter()
@@ -135,7 +135,7 @@ fn preview_reports_backfilled_viewport_position() {
     let options = IncrementalSearchOpts::from(&state);
     let query = regex::Regex::new("target").unwrap();
 
-    let preview = incremental_preview(&options, &query).unwrap();
+    let preview = incremental_preview(&options, &query, None).unwrap();
 
     assert_eq!(
         preview.upper_mark,
@@ -168,7 +168,7 @@ fn preview_preserves_current_page_context() {
     let options = IncrementalSearchOpts::from(&state);
     let query = regex::Regex::new("target").unwrap();
 
-    let preview = incremental_preview(&options, &query).unwrap();
+    let preview = incremental_preview(&options, &query, None).unwrap();
 
     assert_eq!(preview.upper_mark, 5);
     assert_eq!(preview.rows.len(), 4);
@@ -201,7 +201,7 @@ fn preview_gutter_uses_display_numbers() {
     let options = IncrementalSearchOpts::from(&state);
     let query = regex::Regex::new("c").unwrap();
 
-    let preview = incremental_preview(&options, &query).unwrap();
+    let preview = incremental_preview(&options, &query, None).unwrap();
 
     assert!(preview.rows[0].contains("1. a"), "{}", preview.rows[0]);
     assert_eq!(preview.rows[1].trim(), "b");
@@ -248,4 +248,141 @@ fn confirmed_current_match_uses_plain_search_colors() {
     assert!(!current.contains("\x1b[1;4m"), "{current:?}");
     assert_eq!(plain, current);
     assert!(current.contains("match"), "{current:?}");
+}
+
+#[test]
+fn preview_gutter_width_matches_normal_rows_when_numbers_restart() {
+    let mut state = PagerState::new().unwrap();
+    state.cols = 80;
+    state.rows = 20;
+    state.line_numbers = crate::LineNumbers::Enabled;
+    let lines: Vec<String> = (0..12)
+        .map(|i| {
+            if i == 11 {
+                "needle".to_string()
+            } else {
+                format!("l{i}")
+            }
+        })
+        .collect();
+    state.screen.orig_text = lines.join("\n") + "\n";
+    let map: Vec<Option<usize>> = (0..12).map(|i| Some(i % 2 + 1)).collect();
+    state.line_navigation = Some(crate::LineNavigation::from_current(map.clone()));
+    state.display_numbers = Some(std::sync::Arc::from(map.into_boxed_slice()));
+    state.reformat_display().unwrap();
+    let options = IncrementalSearchOpts::from(&state);
+    let query = regex::Regex::new("needle").unwrap();
+
+    let preview = incremental_preview(&options, &query, None).unwrap();
+
+    let matched = &preview.rows[11];
+    assert!(
+        crate::selection::strip_ansi(matched).starts_with("2. needle"),
+        "{matched:?}"
+    );
+    assert_eq!(
+        crate::selection::strip_ansi(matched).as_ref(),
+        state.screen.formatted_lines[11].as_str()
+    );
+}
+
+fn brute_offsets(text: &str, query: &str) -> Vec<u32> {
+    let insensitive = !query.chars().any(|c| c.is_uppercase());
+    let regex = regex::bytes::RegexBuilder::new(&regex::escape(query))
+        .case_insensitive(insensitive)
+        .build()
+        .unwrap();
+    regex
+        .find_iter(text.as_bytes())
+        .map(|m| u32::try_from(m.start()).unwrap())
+        .collect()
+}
+
+#[test]
+fn candidates_narrow_on_append_and_restore_on_backspace() {
+    use super::*;
+    let mut state = PagerState::new().unwrap();
+    state.cols = 80;
+    state.rows = 10;
+    state.search_state.search_mode = SearchMode::Forward;
+    state.screen.orig_text = "Far far away\nFARTHER\nnope\nfar\n".to_string();
+    state.reformat_display().unwrap();
+    let text = state.screen.orig_text.clone();
+    let mut so = SearchOpts::from(&state);
+    let set_query = |so: &mut SearchOpts, query: &str| {
+        so.string = query.to_string();
+        so.compiled_regex = compile_query(query);
+        update_candidates(so);
+    };
+
+    set_query(&mut so, "f");
+    assert_eq!(so.candidate_offsets, brute_offsets(&text, "f"));
+    set_query(&mut so, "fa");
+    assert_eq!(so.candidate_offsets, brute_offsets(&text, "fa"));
+    set_query(&mut so, "far");
+    assert_eq!(so.candidate_offsets, brute_offsets(&text, "far"));
+    // Backspace restores the snapshot for the shorter query.
+    set_query(&mut so, "fa");
+    assert_eq!(so.candidate_offsets, brute_offsets(&text, "fa"));
+    // An unrelated edit rescans.
+    set_query(&mut so, "fr");
+    assert_eq!(so.candidate_offsets, brute_offsets(&text, "fr"));
+    // Uppercase in the query makes the scan case-sensitive.
+    set_query(&mut so, "FAR");
+    assert_eq!(so.candidate_offsets, brute_offsets(&text, "FAR"));
+    assert!(!so.candidates_legacy);
+}
+
+#[test]
+fn preview_jumps_to_first_candidate_below_page() {
+    use super::*;
+    let mut state = PagerState::new().unwrap();
+    state.cols = 80;
+    state.rows = 5;
+    state.search_state.search_mode = SearchMode::Forward;
+    state.screen.orig_text = (0..30)
+        .map(|i| {
+            if i == 25 {
+                "line25 needle".to_string()
+            } else {
+                format!("line{i}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    state.reformat_display().unwrap();
+
+    let mut so = SearchOpts::from(&state);
+    so.string = "needle".to_string();
+    so.compiled_regex = compile_query("needle");
+    update_candidates(&mut so);
+    let mut output = Vec::new();
+    let upper = run_incremental_search(&mut output, &so, |_| true).unwrap();
+    assert_eq!(upper, Some(25));
+    assert!(String::from_utf8(output).unwrap().contains("needle"));
+
+    // No candidates: preview is skipped and the screen resets.
+    so.string = "absent".to_string();
+    so.compiled_regex = compile_query("absent");
+    update_candidates(&mut so);
+    let mut output = Vec::new();
+    let upper = run_incremental_search(&mut output, &so, |_| true).unwrap();
+    assert_eq!(upper, None);
+    assert!(String::from_utf8(output).unwrap().contains("line0"));
+}
+
+#[test]
+fn default_condition_has_no_line_count_limit() {
+    use super::*;
+    let mut state = PagerState::new().unwrap();
+    state.search_state.search_mode = SearchMode::Forward;
+    state.screen.orig_text = "a\nb\n".to_string();
+    state.reformat_display().unwrap();
+    state.screen.line_count = 5001;
+    let mut so = SearchOpts::from(&state);
+    so.string = "ab".to_string();
+    assert!((state.search_state.incremental_search_condition)(&so));
+    so.string = "a".to_string();
+    assert!(!((state.search_state.incremental_search_condition)(&so)));
 }

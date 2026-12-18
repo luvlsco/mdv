@@ -34,6 +34,12 @@ fn new_search_opts(sm: SearchMode) -> SearchOpts<'static> {
         output_styling: true,
         search_mode: sm,
         prompt_panel: Vec::new(),
+        candidate_query: String::new(),
+        candidate_offsets: Vec::new(),
+        candidate_snapshots: std::collections::BTreeMap::new(),
+        candidates_legacy: false,
+        candidates_text_escapes: false,
+        line_offsets: None,
     }
 }
 
