@@ -75,14 +75,14 @@ fn preview_highlights_matches_before_confirmation() {
             .iter()
             .map(|row| row.matches(CURRENT_BACKGROUND).count())
             .sum::<usize>(),
-        1
+        0
     );
     assert_eq!(
         matching_rows
             .iter()
             .map(|row| row.matches(OTHER_BACKGROUND).count())
             .sum::<usize>(),
-        2
+        3
     );
 
     state.highlight_styles.search = crate::HighlightColors {
@@ -101,7 +101,9 @@ fn preview_highlights_matches_before_confirmation() {
         .map(std::borrow::Cow::as_ref)
         .collect::<String>();
     assert!(
-        custom.contains("\x1b[39;101m") && custom.contains("\x1b[30;102m"),
+        custom.contains("\x1b[30;102m")
+            && !custom.contains("\x1b[39;101m")
+            && !custom.contains("\x1b[1;4m"),
         "{custom:?}"
     );
     state.highlight_styles = crate::HighlightStyles::default();
@@ -115,7 +117,10 @@ fn preview_highlights_matches_before_confirmation() {
         let output = String::from_utf8(output).unwrap();
         assert!(!output.contains("38;") && !output.contains("48;"));
         if enabled {
-            assert!(output.contains("\x1b[30;103m"));
+            // Typing preview: occurrences use the plain search style
+            // (ANSI16 fallback: cyan background), never the current one.
+            assert!(output.contains("\x1b[30;106m"), "{output:?}");
+            assert!(!output.contains("\x1b[30;103m"), "{output:?}");
         }
     }
 }
@@ -205,4 +210,41 @@ fn preview_gutter_uses_display_numbers() {
         "{}",
         preview.rows[2]
     );
+}
+
+#[test]
+fn confirmed_current_match_is_bold_underlined() {
+    use crate::search::SearchRange;
+
+    let styles = crate::HighlightStyles {
+        search: crate::HighlightColors {
+            foreground: Some(crate::PromptColor::Black),
+            background: Some(crate::PromptColor::White),
+        },
+        search_current: crate::HighlightColors {
+            foreground: Some(crate::PromptColor::Black),
+            background: Some(crate::PromptColor::White),
+        },
+        ..Default::default()
+    };
+    let query = regex::Regex::new("match").unwrap();
+    let plain = crate::search::highlight_search_matches(
+        "xx match yy",
+        &query,
+        None,
+        0,
+        crate::ColorDepth::Ansi16,
+        styles,
+    );
+    let current = crate::search::highlight_search_matches(
+        "xx match yy",
+        &query,
+        Some(SearchRange { start: 3, end: 8 }),
+        0,
+        crate::ColorDepth::Ansi16,
+        styles,
+    );
+    assert!(!plain.contains("\x1b[1;4m"), "{plain:?}");
+    assert!(current.contains("\x1b[1;4m"), "{current:?}");
+    assert!(current.contains("match"), "{current:?}");
 }

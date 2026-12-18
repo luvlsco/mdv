@@ -195,7 +195,12 @@ pub(super) fn highlight_background(
             }),
         )
     };
-    colors.sequence(foreground, background)
+    let sequence = colors.sequence(foreground, background);
+    if current && fixed.is_none() {
+        format!("\x1b[1;4m{sequence}")
+    } else {
+        sequence
+    }
 }
 
 #[cfg(test)]

@@ -33,7 +33,6 @@ pub(super) fn preview_line<'a>(
         return;
     }
 
-    let selecting_current = upper_mark.is_none();
     let row_start = *iso.lines_to_row_map.get(line_idx).unwrap_or(&0);
     let mut match_row_idx = None;
     let formatted_rows = screen::format_line(
@@ -69,15 +68,11 @@ pub(super) fn preview_line<'a>(
 
     let mut formatted_rows = formatted_rows
         .into_iter()
-        .map(|(row, ranges, absolute_row)| {
+        .map(|(row, ranges, _absolute_row)| {
             if ranges.is_empty() {
                 return row;
             }
-            let current_range = if selecting_current && match_row_idx == Some(absolute_row) {
-                ranges.first().copied()
-            } else {
-                None
-            };
+            let current_range = None;
             if iso.output_styling {
                 Cow::Owned(highlight_search_matches(
                     &row,
