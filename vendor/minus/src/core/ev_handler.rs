@@ -12,7 +12,7 @@ use search_actions::{
 
 use std::io::Write;
 use std::sync::{Arc, atomic::AtomicBool};
-#[cfg(feature = "search")]
+#[cfg(any(feature = "search", feature = "clipboard"))]
 use std::time::Duration;
 
 #[cfg(feature = "search")]
@@ -32,6 +32,12 @@ const NO_SEARCH_MATCH_MESSAGE: &str = "No matches found";
 const LINE_NOT_FOUND_MESSAGE: &str = "Line not found";
 #[cfg(feature = "search")]
 const NOT_FOUND_MESSAGE_DURATION: Duration = Duration::from_secs(2);
+#[cfg(feature = "clipboard")]
+const COPIED_MESSAGE: &str = "Copied to clipboard";
+#[cfg(feature = "clipboard")]
+const CLIPBOARD_UNAVAILABLE_MESSAGE: &str = "Clipboard unavailable";
+#[cfg(feature = "clipboard")]
+const CLIPBOARD_MESSAGE_DURATION: Duration = Duration::from_secs(2);
 
 fn queue_prompt_redraw(
     p: &mut PagerState,
@@ -59,13 +65,55 @@ fn queue_selection_redraw(
     }
 }
 
+/// Attempts to copy the current selection: `None` when there is
+/// nothing to copy, otherwise whether the clipboard accepted it.
 #[cfg(feature = "clipboard")]
-fn copy_selection(p: &PagerState) {
-    if let Some(text) = p.selected_text()
-        && let Ok(mut clipboard) = arboard::Clipboard::new()
-    {
-        let _ = clipboard.set_text(text);
+fn copy_selection(p: &PagerState) -> Option<bool> {
+    let text = p.selected_text()?;
+    if text.is_empty() {
+        return None;
     }
+    Some(
+        arboard::Clipboard::new()
+            .and_then(|mut clipboard| clipboard.set_text(text))
+            .is_ok(),
+    )
+}
+
+/// Copies the selection (when there is one) and reports the outcome
+/// as a timed prompt message, like the not-found messages. The
+/// expiry thread talks back through the state's channel clone; ids
+/// come from the `Pager`-shared sequence, so they cannot collide
+/// with externally sent timed messages.
+#[cfg(feature = "clipboard")]
+fn copy_and_report(
+    p: &mut PagerState,
+    command_queue: &mut CommandQueue,
+) -> Result<(), PromptError> {
+    let outcome = copy_selection(p);
+    let Some(copied) = outcome else {
+        return Ok(());
+    };
+    let id = p
+        .message_sequence
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        .wrapping_add(1);
+    p.message = Some(
+        if copied {
+            COPIED_MESSAGE
+        } else {
+            CLIPBOARD_UNAVAILABLE_MESSAGE
+        }
+        .to_owned(),
+    );
+    p.message_id = Some(id);
+    if let Some(tx) = p.message_tx.clone() {
+        std::thread::spawn(move || {
+            std::thread::sleep(CLIPBOARD_MESSAGE_DURATION);
+            let _ = tx.send(Command::ClearMessage(id));
+        });
+    }
+    queue_prompt_redraw(p, command_queue)
 }
 
 #[cfg(test)]

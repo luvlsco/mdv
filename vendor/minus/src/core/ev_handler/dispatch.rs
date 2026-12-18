@@ -1,5 +1,5 @@
 #[cfg(feature = "clipboard")]
-use super::copy_selection;
+use super::copy_and_report;
 use super::{
     AppendStyle, Arc, AtomicBool, Command, CommandQueue, ExitStrategy, Hook, InputEvent, IoCommand,
     PagerState, PromptError, queue_prompt_redraw, queue_selection_redraw,
@@ -160,7 +160,7 @@ pub fn handle_event(
 
         #[cfg(feature = "clipboard")]
         Command::UserInput(InputEvent::CopySelection) => {
-            copy_selection(p);
+            copy_and_report(p, command_queue)?;
             if p.selection.is_some() || p.selection_anchor.is_some() {
                 let previous_span = p.selection_row_span();
                 p.clear_selection();
@@ -168,7 +168,9 @@ pub fn handle_event(
             }
         }
         #[cfg(feature = "clipboard")]
-        Command::UserInput(InputEvent::FinalizeSelection) => copy_selection(p),
+        Command::UserInput(InputEvent::FinalizeSelection) => {
+            copy_and_report(p, command_queue)?;
+        }
         Command::UserInput(InputEvent::RestorePrompt) => {
             p.message = None;
             p.message_id = None;

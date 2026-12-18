@@ -23,14 +23,17 @@ use std::{
     collections::hash_map::RandomState,
     convert::TryInto,
     io::stdout,
-    sync::{Arc, atomic::AtomicBool},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize},
+    },
 };
 
 use crate::minus_core::{commands::Command, ev_handler::handle_event};
 use crate::selection::{
     char_index_at_display_column, grapheme_end_char_index, highlight_visible_range, strip_ansi,
 };
-use crossbeam_channel::Receiver;
+use crossbeam_channel::{Receiver, Sender};
 
 const EOF_SCROLL_MARGIN_ROWS: usize = 1;
 
@@ -88,6 +91,8 @@ pub struct PagerState {
     /// Message displayed in the prompt row.
     pub message: Option<String>,
     pub(crate) message_id: Option<usize>,
+    pub(crate) message_tx: Option<Sender<Command>>,
+    pub(crate) message_sequence: Arc<AtomicUsize>,
     /// Index of the first visible row.
     pub upper_mark: usize,
     /// Number of display columns skipped on the left.
@@ -180,6 +185,8 @@ impl PagerState {
             hooks: Hooks::new(),
             message: None,
             message_id: None,
+            message_tx: None,
+            message_sequence: Arc::new(AtomicUsize::new(0)),
             screen: Screen::default(),
             selection: None,
             displayed_prompt: String::new(),

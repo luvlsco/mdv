@@ -62,6 +62,8 @@ pub fn init_core(
 
     #[allow(unused_mut)]
     let mut ps = crate::state::PagerState::generate_initial_state(&pager.rx)?;
+    ps.message_tx = Some(pager.tx.clone());
+    ps.message_sequence = pager.message_sequence.clone();
     *super::RUNMODE.lock() = rm;
     let _run_mode_guard = RunModeGuard;
     ps.run_hooks(Hook::PrePagerStart);

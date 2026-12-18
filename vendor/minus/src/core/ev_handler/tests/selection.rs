@@ -121,11 +121,16 @@ fn update_selection_clamps_scroll_at_bottom_bound() {
 #[cfg(feature = "clipboard")]
 fn clipboard_events_preserve_then_clear_selection() {
     let mut ps = PagerState::new().unwrap();
+    ps.screen.orig_text = "hello world\nsecond\n".to_string();
+    ps.reformat_display().unwrap();
     ps.selection_anchor = Some(Selection {
         absolute_row: 0,
         col: 0,
     });
-    ps.selection = ps.selection_anchor;
+    ps.selection = Some(Selection {
+        absolute_row: 0,
+        col: 5,
+    });
     let mut command_queue = CommandQueue::new_zero();
     let is_exited = Arc::new(AtomicBool::new(false));
 
@@ -139,7 +144,17 @@ fn clipboard_events_preserve_then_clear_selection() {
 
     assert!(ps.selection.is_some());
     assert!(ps.selection_anchor.is_some());
-    assert!(command_queue.is_empty());
+    // A timed message reports the outcome (success or unavailable,
+    // depending on the test environment's display).
+    assert!(matches!(
+        ps.message.as_deref(),
+        Some(super::super::COPIED_MESSAGE) | Some(super::super::CLIPBOARD_UNAVAILABLE_MESSAGE)
+    ));
+    assert!(ps.message_id.is_some());
+    assert_eq!(
+        command_queue.pop_front(),
+        Some(Command::Io(IoCommand::RedrawPrompt))
+    );
 
     handle_event(
         Command::UserInput(InputEvent::CopySelection),
@@ -151,8 +166,31 @@ fn clipboard_events_preserve_then_clear_selection() {
 
     assert_eq!(ps.selection, None);
     assert_eq!(ps.selection_anchor, None);
+    assert!(ps.message.is_some());
+    assert_eq!(
+        command_queue.pop_front(),
+        Some(Command::Io(IoCommand::RedrawPrompt))
+    );
     assert_eq!(
         command_queue.pop_front(),
         Some(Command::Io(IoCommand::RedrawSelection(0, 0)))
     );
+}
+
+#[test]
+#[cfg(feature = "clipboard")]
+fn clipboard_without_selection_shows_no_message() {
+    let mut ps = PagerState::new().unwrap();
+    let mut command_queue = CommandQueue::new_zero();
+
+    handle_event(
+        Command::UserInput(InputEvent::FinalizeSelection),
+        &mut ps,
+        &mut command_queue,
+        &Arc::new(AtomicBool::new(false)),
+    )
+    .unwrap();
+
+    assert!(ps.message.is_none());
+    assert!(ps.message_id.is_none());
 }

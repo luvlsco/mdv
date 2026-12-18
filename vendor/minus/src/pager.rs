@@ -29,7 +29,7 @@ use crate::{LineNavigation, search::SearchOpts};
 pub struct Pager {
     pub(crate) tx: Sender<Command>,
     pub(crate) rx: Receiver<Command>,
-    message_sequence: Arc<AtomicUsize>,
+    pub(crate) message_sequence: Arc<AtomicUsize>,
 }
 
 #[allow(clippy::missing_errors_doc)]
