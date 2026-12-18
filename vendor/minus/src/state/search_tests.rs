@@ -8,7 +8,7 @@ fn backgrounds_follow_foreground_colors() {
     const ORANGE_FOREGROUND: &str = "\x1b[38;2;255;160;100m";
     const INDEXED_FOREGROUND: &str = "\x1b[38;5;75m";
     const BLUE_OTHER_BACKGROUND: &str = "\x1b[48;2;43;53;75m";
-    const ORANGE_CURRENT_BACKGROUND: &str = "\x1b[48;2;148;97;66m";
+    const ORANGE_CURRENT_BACKGROUND: &str = "\x1b[48;2;171;119;86m";
     const INDEXED_OTHER_BACKGROUND: &str = "\x1b[48;2;35;54;75m";
 
     let mut pager = PagerState::new().unwrap();
@@ -34,8 +34,8 @@ fn backgrounds_follow_foreground_colors() {
 #[test]
 fn only_current_occurrence_uses_current_background() {
     const FOREGROUND: &str = "\x1b[38;2;130;170;255m";
-    const CURRENT_BACKGROUND: &str = "\x1b[48;2;80;103;151m";
-    const OTHER_BACKGROUND: &str = "\x1b[48;2;43;53;75m";
+    const CURRENT_BACKGROUND: &str = "\x1b[48;2;102;124;171m";
+    const OTHER_BACKGROUND: &str = "\x1b[48;2;82;90;109m";
 
     let mut pager = PagerState::new().unwrap();
     pager.screen.orig_text = format!("{FOREGROUND}é match and match\x1b[0m\n");

@@ -145,3 +145,75 @@ fn custom_highlight_palette_reaches_rows_and_color_conversion() {
         "target other target"
     );
 }
+
+#[cfg(feature = "search")]
+#[test]
+fn goto_strip_marks_current_search_match_row() {
+    let handle = Pager::new();
+    handle
+        .set_highlight_styles(crate::HighlightStyles {
+            search: crate::HighlightColors {
+                foreground: Some(PromptColor::Black),
+                background: Some(PromptColor::White),
+            },
+            search_current: crate::HighlightColors {
+                foreground: Some(PromptColor::Black),
+                background: Some(PromptColor::White),
+            },
+            ..Default::default()
+        })
+        .unwrap();
+    handle
+        .set_mapped_text(
+            "target one\nsecond target\nthird\n".into(),
+            Some(LineNavigation::from_current(vec![
+                Some(1),
+                Some(2),
+                Some(3),
+            ])),
+        )
+        .unwrap();
+    let mut state = PagerState::generate_initial_state(&handle.rx).unwrap();
+    state.line_numbers = crate::LineNumbers::Enabled;
+    state.search_state.search_term = Some(regex::Regex::new(r"\btarget\b").unwrap());
+    state.reformat_display().unwrap();
+    assert_eq!(state.search_state.search_matches.len(), 2);
+
+    // The confirmed current match (mark 0) carries the goto strip,
+    // with its number prefix in the strip foreground and the match
+    // itself in the plain search colors on top.
+    let rows = state.render_rows_for_display(0, 3);
+    assert!(
+        rows[0].contains("\x1b[38;2;189;189;189;48;2;68;68;68m"),
+        "{rows:?}"
+    );
+    assert!(rows[0].contains("\x1b[30;107m"), "{rows:?}");
+    assert!(
+        rows[0].find("48;2;68").unwrap() < rows[0].find("target").unwrap(),
+        "{rows:?}"
+    );
+    assert!(!rows[1].contains("48;2;68;68;68"), "{rows:?}");
+    assert!(!rows[2].contains("48;2;68;68;68"), "{rows:?}");
+
+    // Stepping to the next match moves the strip with it.
+    state.search_state.search_mark = 1;
+    let rows = state.render_rows_for_display(0, 3);
+    assert!(!rows[0].contains("48;2;68;68;68"), "{rows:?}");
+    assert!(rows[1].contains("48;2;68;68;68"), "{rows:?}");
+    assert!(!rows[2].contains("48;2;68;68;68"), "{rows:?}");
+
+    // A goto target keeps its own strip alongside the match strip.
+    state.search_state.search_mark = 0;
+    state.begin_line_navigation().unwrap();
+    assert!(state.finish_line_navigation(Some(3)).unwrap());
+    let rows = state.render_rows_for_display(0, 3);
+    assert!(rows[0].contains("48;2;68;68;68"), "{rows:?}");
+    assert!(rows[2].contains("48;2;68;68;68"), "{rows:?}");
+
+    // Deactivating the search drops its strip; the goto target remains.
+    state.search_state.search_term = None;
+    state.reformat_display().unwrap();
+    let rows = state.render_rows_for_display(0, 3);
+    assert!(!rows[0].contains("48;2;68;68;68"), "{rows:?}");
+    assert!(rows[2].contains("48;2;68;68;68"), "{rows:?}");
+}

@@ -135,7 +135,11 @@ impl PagerState {
             self.horizontal_scroll_view(raw_row)
         };
         #[cfg(feature = "search")]
-        let row = if self.output_styling && self.source_line_is_highlighted(absolute_row) {
+        let strip_row = self.source_line_is_highlighted(absolute_row)
+            || (self.search_state.search_term.is_some()
+                && current_search_match.is_some_and(|(row, _, _)| row == absolute_row));
+        #[cfg(feature = "search")]
+        let row = if self.output_styling && strip_row {
             Cow::Owned(crate::search::highlight_line_navigation_target(
                 &row,
                 prefix_width,
