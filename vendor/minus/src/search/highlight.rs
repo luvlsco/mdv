@@ -6,7 +6,12 @@ use super::{ANSI_REGEX, SearchRange};
 const RESET_STYLE: &str = "\x1b[0m";
 static WHOLE_LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(".+").unwrap());
 mod colors;
-use colors::{LINE_NAVIGATION_BACKGROUND, Rgb, SgrState, highlight_background, track_sgr};
+use unicode_width::UnicodeWidthStr;
+
+use colors::{
+    LINE_NAVIGATION_BACKGROUND, Rgb, SgrState, goto_background_style, goto_prefix_style,
+    highlight_background, track_sgr,
+};
 
 fn highlight_matches(
     line: &str,
@@ -138,18 +143,52 @@ pub fn highlight_search_matches(
     )
 }
 
+fn byte_index_after_visible(line: &str, visible_chars: usize) -> usize {
+    let mut index = 0;
+    let mut seen = 0;
+    while index < line.len() && seen < visible_chars {
+        if let Some(escape) = ANSI_REGEX.find(&line[index..])
+            && escape.start() == 0
+        {
+            index += escape.end();
+            continue;
+        }
+        let len = line[index..].chars().next().map_or(1, char::len_utf8);
+        index += len;
+        seen += 1;
+    }
+    index
+}
+
 pub fn highlight_line_navigation_target(
     line: &str,
     content_start_chars: usize,
     depth: crate::ColorDepth,
+    cols: usize,
 ) -> String {
-    highlight_matches(
-        line,
+    let split = byte_index_after_visible(line, content_start_chars);
+    let (prefix_raw, content_raw) = line.split_at(split);
+    let mut output = String::new();
+    if content_start_chars > 0 {
+        output.push_str(&goto_prefix_style(depth));
+        output.push_str(&ANSI_REGEX.replace_all(prefix_raw, ""));
+        output.push_str(RESET_STYLE);
+    }
+    output.push_str(&highlight_matches(
+        content_raw,
         &WHOLE_LINE,
         None,
-        content_start_chars,
+        0,
         Some(LINE_NAVIGATION_BACKGROUND),
         depth,
         crate::HighlightStyles::default(),
-    )
+    ));
+    // Pad the strip to the full row width.
+    let visible_width = UnicodeWidthStr::width(ANSI_REGEX.replace_all(&output, "").as_ref());
+    if visible_width < cols {
+        output.push_str(&goto_background_style(depth));
+        output.push_str(&" ".repeat(cols - visible_width));
+        output.push_str(RESET_STYLE);
+    }
+    output
 }

@@ -140,6 +140,7 @@ impl PagerState {
                 &row,
                 prefix_width,
                 self.color_depth,
+                self.cols,
             ))
         } else {
             row

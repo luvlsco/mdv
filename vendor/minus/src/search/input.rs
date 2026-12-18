@@ -1,7 +1,6 @@
 use super::{
-    BOLD, Clear, ClearType, Duration, Event, FetchInputResult, INVERT, InputStatus, KeyCode,
-    KeyEvent, KeyEventKind, KeyModifiers, MinusError, NORMAL, PagerState, RESET_STYLE,
-    SearchOpts, Write,
+    Clear, ClearType, Duration, Event, FetchInputResult, INVERT, InputStatus, KeyCode, KeyEvent,
+    KeyEventKind, KeyModifiers, MinusError, NORMAL, PagerState, RESET_STYLE, SearchOpts, Write,
     byte_index_at_character_position, compile_query, cursor, event, query_end_position,
     run_incremental_search, term, word_start_positions,
 };
@@ -196,9 +195,12 @@ where
     Ok(())
 }
 
+const SEARCH_LABEL_STYLE: &str = "\x1b[22;1;40;97m";
+const SEARCH_TEXT_STYLE: &str = "\x1b[22;40;39m";
+
 fn write_search_prompt(out: &mut impl Write, so: &SearchOpts) -> Result<(), MinusError> {
     if so.output_styling {
-        write!(out, "{}{}{}", *BOLD, so.prompt, *RESET_STYLE)?;
+        write!(out, "{}{}{}", SEARCH_LABEL_STYLE, so.prompt, *RESET_STYLE)?;
     } else {
         write!(out, "{}", so.prompt)?;
     }
@@ -211,6 +213,8 @@ pub(super) fn write_search_query(
 ) -> Result<(), MinusError> {
     if search_opts.query_selected && search_opts.output_styling {
         write!(out, "{}{}{}", *INVERT, search_opts.string, *NORMAL)?;
+    } else if search_opts.output_styling {
+        write!(out, "{}{}", SEARCH_TEXT_STYLE, search_opts.string)?;
     } else {
         write!(out, "{}", search_opts.string)?;
     }

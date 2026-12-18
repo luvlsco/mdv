@@ -72,11 +72,7 @@ fn custom_prompt_uses_the_status_row_with_a_panel() {
     handle_key_press(&mut out, &mut search_opts, |_| false).unwrap();
 
     let rendered = String::from_utf8(out).unwrap();
-    assert!(rendered.contains(&format!(
-        "{}Find: {}x",
-        Attribute::Bold,
-        Attribute::Reset
-    )));
+    assert!(rendered.contains("\x1b[22;1;40;97mFind: \x1b[0m\x1b[22;40;39mx"));
     assert!(rendered.contains(&MoveTo(7, search_opts.rows).to_string()));
     assert_eq!(usize::from(search_opts.rows), state.prompt_row());
 }
@@ -104,8 +100,7 @@ fn restored_query_is_selected_and_rendered() {
     assert!(!search_opts.query_selected);
     let rendered = String::from_utf8(out).unwrap();
     assert!(rendered.contains(&format!(
-        "{}Find: {}{}pager{}",
-        Attribute::Bold,
+        "\x1b[22;1;40;97mFind: {}{}pager{}",
         Attribute::Reset,
         Attribute::Reverse,
         Attribute::NoReverse

@@ -4,7 +4,8 @@ const DEFAULT_FOREGROUND: Rgb = Rgb::new(192, 192, 192);
 const DEFAULT_BACKGROUND: Rgb = Rgb::new(18, 20, 24);
 const CURRENT_MATCH_BLEND: u16 = 55;
 const OTHER_MATCH_BLEND: u16 = 22;
-pub(super) const LINE_NAVIGATION_BACKGROUND: Rgb = Rgb::new(56, 58, 61);
+pub(super) const LINE_NAVIGATION_BACKGROUND: Rgb = Rgb::new(68, 68, 68);
+pub(super) const LINE_NAVIGATION_FOREGROUND: Rgb = Rgb::new(189, 189, 189);
 
 #[derive(Clone, Copy)]
 pub(super) struct Rgb {
@@ -195,12 +196,41 @@ pub(super) fn highlight_background(
             }),
         )
     };
-    let sequence = colors.sequence(foreground, background);
-    if current && fixed.is_none() {
-        format!("\x1b[1;4m{sequence}")
+    colors.sequence(foreground, background)
+}
+
+pub(super) fn goto_prefix_style(depth: ColorDepth) -> String {
+    let (foreground, background) = if depth == ColorDepth::Ansi16 {
+        (PromptColor::Black, PromptColor::Grey)
     } else {
-        sequence
-    }
+        (
+            PromptColor::Rgb {
+                r: LINE_NAVIGATION_FOREGROUND.r,
+                g: LINE_NAVIGATION_FOREGROUND.g,
+                b: LINE_NAVIGATION_FOREGROUND.b,
+            },
+            PromptColor::Rgb {
+                r: LINE_NAVIGATION_BACKGROUND.r,
+                g: LINE_NAVIGATION_BACKGROUND.g,
+                b: LINE_NAVIGATION_BACKGROUND.b,
+            },
+        )
+    };
+    HighlightColors::default().sequence(Some(foreground), Some(background))
+}
+
+/// Background-only style used to pad the goto strip to the row width.
+pub(super) fn goto_background_style(depth: ColorDepth) -> String {
+    let background = if depth == ColorDepth::Ansi16 {
+        PromptColor::Grey
+    } else {
+        PromptColor::Rgb {
+            r: LINE_NAVIGATION_BACKGROUND.r,
+            g: LINE_NAVIGATION_BACKGROUND.g,
+            b: LINE_NAVIGATION_BACKGROUND.b,
+        }
+    };
+    HighlightColors::default().sequence(None, Some(background))
 }
 
 #[cfg(test)]
@@ -217,6 +247,20 @@ mod tests {
             background: Some(Rgb::new(10, 20, 30)),
         };
         let fixed = highlight_color(styled, false, Some(LINE_NAVIGATION_BACKGROUND));
-        assert_eq!((fixed.r, fixed.g, fixed.b), (56, 58, 61));
+        assert_eq!((fixed.r, fixed.g, fixed.b), (68, 68, 68));
+    }
+
+    #[test]
+    fn goto_styles_match_depth() {
+        assert_eq!(
+            goto_prefix_style(ColorDepth::TrueColor),
+            "\x1b[38;2;189;189;189;48;2;68;68;68m"
+        );
+        assert_eq!(goto_prefix_style(ColorDepth::Ansi16), "\x1b[30;47m");
+        assert_eq!(
+            goto_background_style(ColorDepth::TrueColor),
+            "\x1b[48;2;68;68;68m"
+        );
+        assert_eq!(goto_background_style(ColorDepth::Ansi16), "\x1b[47m");
     }
 }

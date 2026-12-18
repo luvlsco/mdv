@@ -13,11 +13,12 @@ fn forward_sequential_text_input_screen_data() {
         cursor_position = cursor_position.saturating_add(1);
         write!(
             result_out,
-            "{move_to_prompt}\r{clear_line}{bold}/{reset}{string}{move_to_position}",
+            "{move_to_prompt}\r{clear_line}{label}/{reset}{text}{string}{move_to_position}",
             move_to_prompt = MoveTo(0, search_opts.rows),
             clear_line = Clear(ClearType::CurrentLine),
-            bold = Attribute::Bold,
+            label = "\x1b[22;1;40;97m",
             reset = Attribute::Reset,
+            text = "\x1b[22;40;39m",
             move_to_position = MoveTo(cursor_position, search_opts.rows),
         )
         .unwrap();
@@ -52,11 +53,12 @@ fn backward_sequential_text_input_screen_data() {
         cursor_position = cursor_position.saturating_add(1);
         write!(
             result_out,
-            "{move_to_prompt}\r{clear_line}{bold}?{reset}{string}{move_to_position}",
+            "{move_to_prompt}\r{clear_line}{label}?{reset}{text}{string}{move_to_position}",
             move_to_prompt = MoveTo(0, search_opts.rows),
             clear_line = Clear(ClearType::CurrentLine),
-            bold = Attribute::Bold,
+            label = "\x1b[22;1;40;97m",
             reset = Attribute::Reset,
+            text = "\x1b[22;40;39m",
             move_to_position = MoveTo(cursor_position, search_opts.rows),
         )
         .unwrap();

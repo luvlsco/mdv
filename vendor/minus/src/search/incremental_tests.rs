@@ -213,7 +213,7 @@ fn preview_gutter_uses_display_numbers() {
 }
 
 #[test]
-fn confirmed_current_match_is_bold_underlined() {
+fn confirmed_current_match_uses_plain_search_colors() {
     use crate::search::SearchRange;
 
     let styles = crate::HighlightStyles {
@@ -245,6 +245,7 @@ fn confirmed_current_match_is_bold_underlined() {
         styles,
     );
     assert!(!plain.contains("\x1b[1;4m"), "{plain:?}");
-    assert!(current.contains("\x1b[1;4m"), "{current:?}");
+    assert!(!current.contains("\x1b[1;4m"), "{current:?}");
+    assert_eq!(plain, current);
     assert!(current.contains("match"), "{current:?}");
 }

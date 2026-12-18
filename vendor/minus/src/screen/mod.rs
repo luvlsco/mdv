@@ -48,7 +48,7 @@ impl FormattedRow<'_> {
 
                 write!(f, "{:left_padding$}", "")?;
                 if cfg!(not(test)) {
-                    write!(f, "{}", crossterm::style::Attribute::Bold)?;
+                    write!(f, "\x1b[90m")?;
                 }
                 write!(f, "{line_number}.")?;
                 if cfg!(not(test)) {

@@ -1,5 +1,5 @@
 #![allow(clippy::trivial_regex)]
-use crate::search::{INVERT, NORMAL, highlight_line_matches};
+use crate::search::{INVERT, NORMAL, highlight_line_matches, highlight_line_navigation_target};
 use crossterm::style::Attribute;
 use regex::Regex;
 
@@ -203,4 +203,18 @@ mod accurate {
             )
         );
     }
+}
+
+#[test]
+fn goto_target_styles_number_prefix_and_pads_strip() {
+    let out = highlight_line_navigation_target("12. farcall", 4, crate::ColorDepth::TrueColor, 20);
+    assert!(
+        out.starts_with("\x1b[38;2;189;189;189;48;2;68;68;68m12. \x1b[0m"),
+        "{out:?}"
+    );
+    assert!(out.contains("farcall"), "{out:?}");
+    assert_eq!(crate::selection::strip_ansi(&out).chars().count(), 20);
+
+    let out16 = highlight_line_navigation_target("12. farcall", 4, crate::ColorDepth::Ansi16, 20);
+    assert!(out16.starts_with("\x1b[30;47m12. \x1b[0m"), "{out16:?}");
 }
