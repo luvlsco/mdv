@@ -242,7 +242,7 @@ pub fn write_text_checked<L: AsRef<str>>(
 ) -> Result<(), MinusError> {
     let line_count = lines.len();
 
-    let writable_rows = rows.saturating_sub(1);
+    let writable_rows = rows;
 
     let mut lower_mark = upper_mark.saturating_add(writable_rows.min(line_count));
 

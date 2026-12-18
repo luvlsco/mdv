@@ -15,6 +15,7 @@ pub fn search_ranges(line: &str, query: &Regex) -> Vec<SearchRange> {
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn preview_line<'a>(
     iso: &IncrementalSearchOpts<'a>,
     query: &Regex,
@@ -23,8 +24,12 @@ pub(super) fn preview_line<'a>(
     visible_lines: &mut Vec<Cow<'a, str>>,
     upper_mark: &mut Option<usize>,
     wrapped: bool,
+    include_pre_match: bool,
 ) {
-    if upper_mark.is_none() && !query.is_match(&ANSI_REGEX.replace_all(line, "")) {
+    if upper_mark.is_none()
+        && !include_pre_match
+        && !query.is_match(&ANSI_REGEX.replace_all(line, ""))
+    {
         return;
     }
 
@@ -34,7 +39,7 @@ pub(super) fn preview_line<'a>(
     let formatted_rows = screen::format_line(
         line,
         iso.line_number_digits(),
-        Some(line_idx),
+        screen::display_number_for(iso.display_numbers, line_idx),
         iso.line_numbers,
         iso.cols,
         iso.screen.line_wrapping,
@@ -88,15 +93,17 @@ pub(super) fn preview_line<'a>(
         })
         .collect::<Vec<_>>();
 
-    if upper_mark.is_none() {
-        if match_row_idx.is_none() {
+    if upper_mark.is_none() && !include_pre_match {
+        let Some(match_row_idx) = match_row_idx else {
             return;
-        }
-        let match_row_idx = match_row_idx.unwrap();
+        };
         let skip_rows = match_row_idx.saturating_sub(row_start);
         *upper_mark = Some(match_row_idx);
         visible_lines.extend(formatted_rows.drain(skip_rows..));
     } else {
+        if upper_mark.is_none() {
+            *upper_mark = match_row_idx;
+        }
         visible_lines.append(&mut formatted_rows);
     }
 
@@ -113,22 +120,14 @@ pub(super) fn incremental_preview<'a>(
         return None;
     }
 
-    let start_line_idx = iso
-        .lines_to_row_map
-        .row_to_line(iso.initial_upper_mark)?
-        .saturating_sub(1);
+    let top_line_idx = iso.lines_to_row_map.row_to_line(iso.initial_upper_mark)?;
 
     let mut visible_lines: Vec<Cow<str>> = Vec::with_capacity(iso.writable_rows);
     let mut upper_mark = None;
-    let mut viewport_upper_mark = None;
+    let mut next_line_idx = top_line_idx;
 
-    for (line_idx, line) in iso
-        .screen
-        .orig_text
-        .lines()
-        .enumerate()
-        .skip(start_line_idx)
-    {
+    for (line_idx, line) in iso.screen.orig_text.lines().enumerate().skip(top_line_idx) {
+        next_line_idx = line_idx + 1;
         preview_line(
             iso,
             query,
@@ -136,6 +135,35 @@ pub(super) fn incremental_preview<'a>(
             line,
             &mut visible_lines,
             &mut upper_mark,
+            false,
+            true,
+        );
+        if visible_lines.len() >= iso.writable_rows {
+            break;
+        }
+    }
+    if upper_mark.is_some() {
+        return Some(IncrementalPreview {
+            rows: visible_lines,
+            upper_mark: iso.initial_upper_mark,
+        });
+    }
+
+    // Pass 2: no match on this page. Discard the preserved page and
+    // jump to the first match below, aligned to the top as before.
+    visible_lines.clear();
+    upper_mark = None;
+    let mut viewport_upper_mark = None;
+
+    for (line_idx, line) in iso.screen.orig_text.lines().enumerate().skip(next_line_idx) {
+        preview_line(
+            iso,
+            query,
+            line_idx,
+            line,
+            &mut visible_lines,
+            &mut upper_mark,
+            false,
             false,
         );
         if visible_lines.len() >= iso.writable_rows {
@@ -167,13 +195,7 @@ pub(super) fn incremental_preview<'a>(
     }
 
     if upper_mark.is_none() {
-        for (line_idx, line) in iso
-            .screen
-            .orig_text
-            .lines()
-            .enumerate()
-            .take(start_line_idx)
-        {
+        for (line_idx, line) in iso.screen.orig_text.lines().enumerate().take(top_line_idx) {
             preview_line(
                 iso,
                 query,
@@ -182,6 +204,7 @@ pub(super) fn incremental_preview<'a>(
                 &mut visible_lines,
                 &mut upper_mark,
                 true,
+                false,
             );
             if visible_lines.len() >= iso.writable_rows {
                 break;

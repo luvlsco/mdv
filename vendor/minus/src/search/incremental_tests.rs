@@ -141,3 +141,68 @@ fn preview_reports_backfilled_viewport_position() {
     );
     assert!(preview.rows.last().unwrap().contains("target"));
 }
+
+#[test]
+fn preview_preserves_current_page_context() {
+    let mut state = PagerState::new().unwrap();
+    state.cols = 80;
+    state.rows = 5;
+    state.screen.orig_text = (0..10)
+        .map(|i| {
+            if i == 7 {
+                "line7 target".to_string()
+            } else {
+                format!("line{i}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    state.reformat_display().unwrap();
+    state.upper_mark = 5;
+    let options = IncrementalSearchOpts::from(&state);
+    let query = regex::Regex::new("target").unwrap();
+
+    let preview = incremental_preview(&options, &query).unwrap();
+
+    assert_eq!(preview.upper_mark, 5);
+    assert_eq!(preview.rows.len(), 4);
+    assert!(preview.rows[0].contains("line5"), "{}", preview.rows[0]);
+    assert!(
+        preview.rows[2].contains("line7") && preview.rows[2].contains("target"),
+        "{}",
+        preview.rows[2]
+    );
+    assert!(preview.rows[3].contains("line8"), "{}", preview.rows[3]);
+    assert!(!preview.rows.iter().any(|row| row.contains("line9")));
+}
+
+#[test]
+fn preview_gutter_uses_display_numbers() {
+    let mut state = PagerState::new().unwrap();
+    state.cols = 80;
+    state.rows = 5;
+    state.line_numbers = crate::LineNumbers::Enabled;
+    state.screen.orig_text = "a\nb\nc\n".to_string();
+    state.line_navigation = Some(crate::LineNavigation::from_current(vec![
+        Some(1),
+        Some(2),
+        Some(3),
+    ]));
+    state.display_numbers = Some(std::sync::Arc::from(
+        vec![Some(1), None, Some(1)].into_boxed_slice(),
+    ));
+    state.reformat_display().unwrap();
+    let options = IncrementalSearchOpts::from(&state);
+    let query = regex::Regex::new("c").unwrap();
+
+    let preview = incremental_preview(&options, &query).unwrap();
+
+    assert!(preview.rows[0].contains("1. a"), "{}", preview.rows[0]);
+    assert_eq!(preview.rows[1].trim(), "b");
+    assert!(
+        preview.rows[2].starts_with("1. ") && preview.rows[2].contains('c'),
+        "{}",
+        preview.rows[2]
+    );
+}

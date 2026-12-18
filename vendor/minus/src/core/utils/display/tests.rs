@@ -462,6 +462,28 @@ fn draw_help_message() {
 }
 
 #[test]
+fn write_text_checked_draws_all_content_rows() {
+    let mut out = Vec::new();
+    super::write_text_checked(
+        &mut out,
+        &["first", "second", "third"],
+        0,
+        3,
+        80,
+        true,
+        0,
+        LineNumbers::Disabled,
+        3,
+        crate::ColorDepth::Ansi16,
+    )
+    .unwrap();
+    let written = String::from_utf8(out).unwrap();
+    assert!(written.contains("first"), "{written:?}");
+    assert!(written.contains("second"), "{written:?}");
+    assert!(written.contains("third"), "{written:?}");
+}
+
+#[test]
 fn test_draw_no_overflow() {
     const TEXT: &str = "This is a line of text to the pager";
     let mut out = Vec::with_capacity(TEXT.len());

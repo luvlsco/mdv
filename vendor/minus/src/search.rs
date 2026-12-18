@@ -137,9 +137,8 @@ pub struct IncrementalSearchOpts<'a> {
     pub initial_upper_mark: usize,
     /// Screen being searched.
     pub screen: &'a Screen,
-    /// Cached map from logical lines to formatted rows.
     pub lines_to_row_map: &'a LinesRowMap,
-    /// Horizontal offset before search opened.
+    pub display_numbers: Option<&'a [Option<usize>]>,
     pub initial_left_mark: usize,
     cols: usize,
     writable_rows: usize,
@@ -155,6 +154,11 @@ impl<'a> From<&'a PagerState> for IncrementalSearchOpts<'a> {
             initial_upper_mark: ps.upper_mark,
             screen: &ps.screen,
             lines_to_row_map: &ps.lines_to_row_map,
+            display_numbers: ps
+                .line_navigation
+                .as_ref()
+                .filter(|navigation| navigation.is_current_view())
+                .and(ps.display_numbers.as_deref()),
             initial_left_mark: ps.left_mark,
             cols: ps.cols,
             writable_rows: ps.content_rows(),

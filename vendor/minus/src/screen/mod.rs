@@ -331,10 +331,7 @@ where
     // one-based entry when present, no number for `None` entries, and
     // the sequential number past the map's end or without a map.
     let display_number = |global_idx: usize| -> Option<usize> {
-        opts.display_numbers.map_or(Some(global_idx), |map| {
-            map.get(global_idx)
-                .map_or(Some(global_idx), |entry| entry.map(|n| n.saturating_sub(1)))
-        })
+        display_number_for(opts.display_numbers, global_idx)
     };
 
     if lines.is_empty() {
@@ -417,6 +414,16 @@ where
     fr.rows_formatted = formatted_row_count - opts.formatted_lines_count;
 
     fr
+}
+
+pub(crate) fn display_number_for(
+    display_numbers: Option<&[Option<usize>]>,
+    global_idx: usize,
+) -> Option<usize> {
+    display_numbers.map_or(Some(global_idx), |map| {
+        map.get(global_idx)
+            .map_or(Some(global_idx), |entry| entry.map(|n| n.saturating_sub(1)))
+    })
 }
 
 pub(crate) fn format_line(
